@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Avisos Aula - Configuración</title>
+  <title>Avisos de Tareas</title>
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/libsodium-wrappers@0.7.13/dist/bundles/libsodium-wrappers.js"></script>
 </head>
@@ -11,224 +11,159 @@
   <main class="container">
     <header class="hero">
       <h1>📚 Avisos de tareas por Telegram</h1>
-      <p class="muted">Configura tu calendario y tus avisos. Todo se guarda automáticamente en tu GitHub.</p>
-      <div id="repoBadge" class="repo-badge hidden"></div>
+      <p>Completa tus datos, guarda y listo. El sistema te avisará solo.</p>
+      <div id="connBadge" class="badge">Sin conectar</div>
     </header>
 
-    <nav class="tabs" aria-label="Secciones">
-      <button class="tab active" data-tab="setup">1. Configuración inicial</button>
-      <button class="tab" data-tab="materias">2. Materias y avisos</button>
-      <button class="tab" data-tab="ayuda">Ayuda</button>
-    </nav>
-
-    <section id="tab-setup" class="tab-panel active">
-      <div class="card">
-        <h2>Paso 1: Conecta tu GitHub (para guardar automático)</h2>
-        <p class="muted">Esto permite que la página guarde la configuración por ti. La llave se guarda solo en este navegador.</p>
-        <div id="ghConnected" class="notice success hidden">✅ GitHub conectado. Ya puedes guardar automáticamente.</div>
-        <div id="ghForm">
-          <label>Llave de acceso de GitHub (Personal Access Token)
-            <input id="ghToken" type="password" placeholder="ghp_..." autocomplete="off">
-          </label>
-          <div class="row">
-            <button id="btnConnect" class="btn primary">Conectar GitHub</button>
-            <a id="btnCreateToken" class="btn" target="_blank" rel="noopener">Crear llave automáticamente</a>
-          </div>
-          <details class="help">
-            <summary>¿Cómo crear la llave? (1 minuto)</summary>
-            <ol>
-              <li>Pulsa <b>“Crear llave automáticamente”</b> (se abre GitHub).</li>
-              <li>En GitHub, baja y pulsa <b>“Generate token”</b>.</li>
-              <li>Copia la llave que aparece (empieza por <code>ghp_</code>).</li>
-              <li>Pégala aquí arriba y pulsa <b>“Conectar GitHub”</b>.</li>
-            </ol>
-            <p class="muted">Si te pide iniciar sesión, entra con tu cuenta de GitHub.</p>
-          </details>
+    <section class="card" id="connectCard">
+      <h2>Conexión para guardar</h2>
+      <p class="muted">Para guardar automáticamente en tu cuenta de GitHub, pega una llave de acceso. Solo se guarda en este navegador.</p>
+      <div id="connectedBox" class="notice ok hidden">✅ Conectado. Tus cambios se pueden guardar automáticamente.</div>
+      <div id="connectBox">
+        <div class="row">
+          <input id="ghToken" type="password" placeholder="Pega aquí tu llave de GitHub (ghp_...)" autocomplete="off">
+          <button id="btnConnect" class="btn primary">Conectar</button>
         </div>
-        <div id="ghDisconnectRow" class="row hidden">
-          <button id="btnDisconnect" class="btn danger">Desconectar llave</button>
+        <div class="row mt">
+          <a id="btnCreateToken" class="btn" target="_blank" rel="noopener">Obtener llave de GitHub</a>
+          <span class="muted small">Se abre GitHub: pulsa “Generate token”, copia la llave y pégala aquí.</span>
         </div>
-        <p id="ghStatus" class="status"></p>
       </div>
-
-      <div class="card">
-        <h2>Paso 2: Pega el enlace de tu calendario (Moodle)</h2>
-        <p class="muted">Este enlace permite leer tus tareas. Se guarda como secreto en tu GitHub (no se muestra públicamente).</p>
-        <label>Enlace del calendario (.ics)
-          <input id="icsUrl" type="password" placeholder="https://tu-moodle.../calendar/export_execute.php?...">
-        </label>
-        <label class="inline-check"><input type="checkbox" id="showIcs"> Mostrar enlace</label>
-        <details class="help">
-          <summary>¿Dónde consigo el enlace en Moodle?</summary>
-          <ol>
-            <li>Entra a tu aula virtual Moodle.</li>
-            <li>Ve a <b>Calendario</b>.</li>
-            <li>Busca <b>“Exportar calendario”</b> o <b>“Administrar suscripciones al calendario”</b>.</li>
-            <li>Elige <b>“Todos los eventos”</b> o “Eventos recientes y próximos”.</li>
-            <li>Selecciona <b>“URL del calendario”</b> y cópiala.</li>
-          </ol>
-        </details>
+      <div id="disconnectBox" class="row hidden mt">
+        <button id="btnDisconnect" class="btn ghost">Desconectar</button>
       </div>
+      <p id="ghStatus" class="status"></p>
+    </section>
 
-      <div class="card">
-        <h2>Paso 3: Conecta tu Telegram</h2>
-        <p class="muted">El bot te enviará los avisos aquí. También se guarda como secreto.</p>
-        <label>Token del bot (de @BotFather)
-          <input id="tgToken" type="password" placeholder="123456:ABC..." autocomplete="off">
+    <section class="card">
+      <h2>Tus datos</h2>
+      <label>Enlace del calendario de tu aula (Moodle)
+        <input id="icsUrl" type="password" placeholder="https://.../calendar/export_execute.php?...">
+      </label>
+      <label class="check"><input type="checkbox" id="showIcs"> Mostrar enlace</label>
+      <details class="help"><summary>¿Dónde lo consigo?</summary>
+        <p>Moodle &gt; Calendario &gt; Exportar calendario / Administrar suscripciones &gt; elige “Todos los eventos” &gt; copia la <b>URL del calendario</b>.</p>
+      </details>
+
+      <div class="grid mt">
+        <label>Token del bot de Telegram
+          <input id="tgToken" type="password" placeholder="123456:ABC...">
         </label>
         <label>Tu Chat ID
-          <input id="chatId" type="password" placeholder="123456789" autocomplete="off">
+          <input id="chatId" type="password" placeholder="123456789">
         </label>
-        <label class="inline-check"><input type="checkbox" id="showTg"> Mostrar datos de Telegram</label>
-        <details class="help">
-          <summary>¿Cómo obtengo el token y el chat ID?</summary>
-          <ol>
-            <li>En Telegram busca <b>@BotFather</b>, envía <code>/newbot</code> y sigue los pasos. Te dará un <b>token</b>.</li>
-            <li>Busca el bot que creaste, pulsa <b>Iniciar</b> y envíale “hola”.</li>
-            <li>Abre en el navegador: <code>https://api.telegram.org/botTU_TOKEN/getUpdates</code> (reemplaza TU_TOKEN).</li>
-            <li>Busca el número en <code>"chat":{"id": ...}</code>. Ese es tu <b>Chat ID</b>.</li>
-          </ol>
-        </details>
+      </div>
+      <label class="check"><input type="checkbox" id="showTg"> Mostrar datos de Telegram</label>
+      <details class="help"><summary>¿Cómo obtengo esto?</summary>
+        <p>1) En Telegram, habla con <b>@BotFather</b>, envía <code>/newbot</code> y copia el token.<br>
+        2) Envía “hola” a tu bot. Abre <code>https://api.telegram.org/botTU_TOKEN/getUpdates</code> y copia el número <code>chat.id</code>.</p>
+      </details>
+
+      <div class="row mt">
+        <button id="btnSaveSecrets" class="btn primary big">Guardar y activar avisos</button>
+        <button id="btnTestRun" class="btn big">Probar ahora</button>
+      </div>
+      <p id="setupStatus" class="status"></p>
+    </section>
+
+    <section class="card">
+      <h2>Materias</h2>
+      <p class="muted">Cuando el sistema detecte tus materias, aparecerán aquí. Solo elige el apodo que quieres ver.</p>
+      <div class="row">
+        <button id="btnRefreshCourses" class="btn">Actualizar materias detectadas</button>
+        <span id="coursesStatus" class="status inline"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Materia detectada</th><th>Apodo que quieres ver</th><th></th></tr></thead>
+          <tbody id="mappingsBody"></tbody>
+        </table>
+      </div>
+      <button id="addMapping" class="btn ghost">+ Agregar materia</button>
+    </section>
+
+    <section class="card">
+      <h2>Ajustes de avisos</h2>
+      <div class="grid">
+        <label>Zona horaria
+          <select id="timezone">
+            <option value="America/Santo_Domingo">República Dominicana</option>
+            <option value="America/New_York">Nueva York</option>
+            <option value="America/Bogota">Bogotá</option>
+            <option value="America/Mexico_City">México</option>
+            <option value="America/Lima">Lima</option>
+            <option value="America/Santiago">Santiago</option>
+            <option value="America/Buenos_Aires">Buenos Aires</option>
+            <option value="UTC">UTC</option>
+          </select>
+        </label>
+        <label>Días de historial
+          <input id="stateKeepDays" type="number" min="1" max="365" value="45">
+        </label>
       </div>
 
-      <div class="card action-card">
-        <h2>Paso 4: Guardar y activar</h2>
-        <p class="muted">Guarda tus secretos en GitHub y activa el sistema. No necesitas copiar JSON.</p>
-        <div class="row">
-          <button id="btnSaveSecrets" class="btn primary">Guardar y activar sistema</button>
-          <button id="btnTestRun" class="btn">Probar ahora</button>
+      <div class="subsection">
+        <h3>Avisarme antes de vencer</h3>
+        <div class="checks" id="reminderChecks">
+          <label><input type="checkbox" value="24h" checked> 24 horas</label>
+          <label><input type="checkbox" value="12h"> 12 horas</label>
+          <label><input type="checkbox" value="6h"> 6 horas</label>
+          <label><input type="checkbox" value="3h" checked> 3 horas</label>
+          <label><input type="checkbox" value="1h"> 1 hora</label>
+          <label><input type="checkbox" value="30m"> 30 min</label>
         </div>
-        <p id="setupStatus" class="status"></p>
-        <div id="setupSteps" class="setup-steps"></div>
+      </div>
+
+      <div class="subsection">
+        <h3>Horario silencioso (opcional)</h3>
+        <div class="row">
+          <label class="check"><input id="quietEnabled" type="checkbox"> No avisar entre</label>
+          <input id="quietStart" type="time" value="23:00">
+          <span class="muted">y</span>
+          <input id="quietEnd" type="time" value="07:00">
+        </div>
+      </div>
+
+      <div class="checks">
+        <label><input id="notifyNew" type="checkbox" checked> Avisar tareas nuevas</label>
+        <label><input id="notifyDueChanges" type="checkbox" checked> Avisar cambios de fecha</label>
+      </div>
+
+      <div class="subsection">
+        <h3>Ignorar materias (opcional)</h3>
+        <div id="ignoreCoursesChecks" class="checks"></div>
+      </div>
+
+      <div class="subsection">
+        <h3>Ignorar palabras en título (opcional)</h3>
+        <div id="ignoreKeywordChecks" class="checks">
+          <label><input type="checkbox" value="foro"> foro</label>
+          <label><input type="checkbox" value="opcional"> opcional</label>
+          <label><input type="checkbox" value="borrador"> borrador</label>
+        </div>
+        <div class="row mt">
+          <input id="customIgnoreKeyword" type="text" placeholder="Otra palabra...">
+          <button id="addIgnoreKeyword" class="btn">Agregar</button>
+        </div>
+        <div id="customIgnoreList" class="chip-list"></div>
+      </div>
+
+      <div class="row mt">
+        <button id="btnSaveConfig" class="btn primary big">Guardar ajustes</button>
+        <span id="configStatus" class="status inline"></span>
       </div>
     </section>
 
-    <section id="tab-materias" class="tab-panel">
-      <div class="card">
-        <h2>Materias (nombres fáciles)</h2>
-        <p class="muted">El sistema detecta tus materias del calendario. Solo elige la materia y escribe el apodo/nombre que quieres ver en Telegram.</p>
-        <div class="row">
-          <button id="btnRefreshCourses" class="btn">Actualizar lista de materias</button>
-          <span id="coursesStatus" class="status"></span>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Materia detectada</th><th>Apodo / nombre que quieres ver</th><th></th></tr></thead>
-            <tbody id="mappingsBody"></tbody>
-          </table>
-        </div>
-        <button id="addMapping" class="btn">+ Agregar materia</button>
+    <details class="card help-card">
+      <summary>Opciones avanzadas</summary>
+      <p class="muted">Solo si lo necesitas. Normalmente no hace falta tocar esto.</p>
+      <div class="row">
+        <button id="downloadBtn" class="btn">Descargar config.json</button>
+        <button id="copyBtn" class="btn">Copiar JSON</button>
+        <label class="btn file-label">Importar config.json<input type="file" id="importFile" accept="application/json" hidden></label>
       </div>
-
-      <div class="card">
-        <h2>Ajustes de avisos</h2>
-        <div class="grid">
-          <label>Zona horaria
-            <select id="timezone">
-              <option value="America/Santo_Domingo">República Dominicana (America/Santo_Domingo)</option>
-              <option value="America/New_York">Nueva York (America/New_York)</option>
-              <option value="America/Bogota">Bogotá (America/Bogota)</option>
-              <option value="America/Mexico_City">México (America/Mexico_City)</option>
-              <option value="America/Lima">Lima (America/Lima)</option>
-              <option value="America/Santiago">Santiago (America/Santiago)</option>
-              <option value="America/Buenos_Aires">Buenos Aires (America/Buenos_Aires)</option>
-              <option value="UTC">UTC</option>
-            </select>
-          </label>
-          <label>Días para guardar historial
-            <input id="stateKeepDays" type="number" min="1" max="365" value="45">
-          </label>
-        </div>
-
-        <div class="subsection">
-          <h3>Cuándo avisar antes de vencer</h3>
-          <div class="checks" id="reminderChecks">
-            <label><input type="checkbox" value="24h" checked> 24 horas antes</label>
-            <label><input type="checkbox" value="12h"> 12 horas antes</label>
-            <label><input type="checkbox" value="6h"> 6 horas antes</label>
-            <label><input type="checkbox" value="3h" checked> 3 horas antes</label>
-            <label><input type="checkbox" value="1h"> 1 hora antes</label>
-            <label><input type="checkbox" value="30m"> 30 minutos antes</label>
-          </div>
-        </div>
-
-        <div class="subsection">
-          <h3>Horario silencioso (opcional)</h3>
-          <div class="row">
-            <label class="inline-check"><input id="quietEnabled" type="checkbox"> No enviar avisos entre</label>
-            <input id="quietStart" type="time" value="23:00">
-            <span>y</span>
-            <input id="quietEnd" type="time" value="07:00">
-          </div>
-        </div>
-
-        <div class="checks">
-          <label><input id="notifyNew" type="checkbox" checked> Avisarme cuando suban una tarea nueva</label>
-          <label><input id="notifyDueChanges" type="checkbox" checked> Avisarme cuando cambien la fecha de entrega</label>
-        </div>
-
-        <div class="subsection">
-          <h3>Ignorar materias (opcional)</h3>
-          <p class="muted">Selecciona materias que no quieres que generen avisos.</p>
-          <div id="ignoreCoursesChecks" class="checks"></div>
-        </div>
-
-        <div class="subsection">
-          <h3>Ignorar por palabras en el título (opcional)</h3>
-          <p class="muted">Marca palabras comunes o agrega las tuyas.</p>
-          <div id="ignoreKeywordChecks" class="checks">
-            <label><input type="checkbox" value="foro"> foro</label>
-            <label><input type="checkbox" value="opcional"> opcional</label>
-            <label><input type="checkbox" value="borrador"> borrador</label>
-          </div>
-          <div class="row">
-            <input id="customIgnoreKeyword" type="text" placeholder="Otra palabra a ignorar">
-            <button id="addIgnoreKeyword" class="btn">Agregar palabra</button>
-          </div>
-          <div id="customIgnoreList" class="chip-list"></div>
-        </div>
-      </div>
-
-      <div class="card action-card">
-        <h2>Guardar configuración</h2>
-        <p class="muted">Al guardar, se actualiza automáticamente en tu GitHub. No hace falta copiar ni pegar archivos.</p>
-        <div class="row">
-          <button id="btnSaveConfig" class="btn primary">Guardar cambios</button>
-          <button id="btnReloadConfig" class="btn">Recargar desde GitHub</button>
-        </div>
-        <p id="configStatus" class="status"></p>
-        <details class="help">
-          <summary>Opciones avanzadas (respaldo)</summary>
-          <div class="row" style="margin:10px 0">
-            <button id="downloadBtn" class="btn">Descargar config.json</button>
-            <button id="copyBtn" class="btn">Copiar JSON</button>
-            <label class="btn file-label">Importar config.json<input type="file" id="importFile" accept="application/json" hidden></label>
-          </div>
-          <textarea id="jsonPreview" rows="10" spellcheck="false"></textarea>
-        </details>
-      </div>
-    </section>
-
-    <section id="tab-ayuda" class="tab-panel">
-      <div class="card">
-        <h2>¿Cómo compartirlo con un amigo?</h2>
-        <ol>
-          <li>Dile que abra este repositorio en GitHub y pulse <b>“Use this template”</b> > <b>“Create a new repository”</b> (que lo ponga <b>Privado</b>).</li>
-          <li>En su repo, que vaya a <b>Settings &gt; Pages</b> y active Pages con Branch <code>main</code> y carpeta <code>/docs</code>.</li>
-          <li>Que abra su página web (la URL que le da Pages) y siga los pasos de “Configuración inicial”.</li>
-          <li>¡Listo! Cada quien tendrá su propio calendario y sus propios avisos.</li>
-        </ol>
-      </div>
-      <div class="card">
-        <h2>Si algo no funciona</h2>
-        <ul>
-          <li><b>No llegan mensajes:</b> revisa que enviaste “hola” a tu bot, que el Chat ID es correcto y que el workflow está en verde en Actions.</li>
-          <li><b>Error al guardar:</b> verifica que tu llave de GitHub tenga permiso <code>repo</code> y <code>workflow</code>.</li>
-          <li><b>No veo mis tareas:</b> confirma que el enlace ICS es de “Todos los eventos” o incluye eventos próximos.</li>
-          <li><b>GitHub Pages 404:</b> espera 1-2 minutos después de activar Pages y revisa que sea rama <code>main</code> + carpeta <code>/docs</code>.</li>
-        </ul>
-      </div>
-    </section>
+      <textarea id="jsonPreview" rows="10" spellcheck="false"></textarea>
+    </details>
   </main>
   <script src="app.js"></script>
 </body>

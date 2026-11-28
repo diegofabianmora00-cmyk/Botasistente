@@ -14,6 +14,8 @@ const $ = (id) => document.getElementById(id);
 const TOKEN_KEY = "botasistente_gh_token";
 const REPO = detectRepo();
 let detectedCourses = [];
+let saveTimer = null;
+let saving = false;
 
 function detectRepo() {
   const host = location.hostname;
@@ -27,77 +29,34 @@ function detectRepo() {
 }
 
 function setStatus(id, msg, kind = "info") {
-  const el = $(id);
-  if (!el) return;
-  el.textContent = msg;
+  const el = $(id); if (!el) return;
+  el.textContent = msg || "";
   el.style.color = kind === "error" ? "#ff9b9b" : kind === "ok" ? "#7ee2b8" : "#a8b3c7";
 }
 
+function hasToken() { return !!localStorage.getItem(TOKEN_KEY); }
 function ghHeaders() {
-  const token = localStorage.getItem(TOKEN_KEY);
-  return {
-    "Accept": "application/vnd.github+json",
-    "Authorization": `Bearer ${token}`,
-    "X-GitHub-Api-Version": "2022-11-28"
-  };
+  return { "Accept": "application/vnd.github+json", "Authorization": `Bearer ${localStorage.getItem(TOKEN_KEY)}`, "X-GitHub-Api-Version": "2022-11-28" };
 }
-
 async function ghFetch(path, opts = {}) {
-  const res = await fetch(`https://api.github.com${path}`, {
-    ...opts,
-    headers: { ...(opts.headers || {}), ...ghHeaders() }
-  });
-  const text = await res.text();
-  let data = null;
+  const res = await fetch(`https://api.github.com${path}`, { ...opts, headers: { ...(opts.headers || {}), ...ghHeaders() } });
+  const text = await res.text(); let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  if (!res.ok) {
-    const msg = data?.message || `HTTP ${res.status}`;
-    const err = new Error(msg);
-    err.status = res.status;
-    err.data = data;
-    throw err;
-  }
+  if (!res.ok) { const err = new Error(data?.message || `HTTP ${res.status}`); err.status = res.status; throw err; }
   return data;
 }
 
-function hasToken() { return !!localStorage.getItem(TOKEN_KEY); }
-
 function updateGhUI() {
   const connected = hasToken();
-  $("ghForm").classList.toggle("hidden", connected);
-  $("ghDisconnectRow").classList.toggle("hidden", !connected);
-  $("ghConnected").classList.toggle("hidden", !connected);
-  if (REPO.owner && REPO.repo) {
-    $("repoBadge").textContent = `Repo: ${REPO.owner}/${REPO.repo}`;
-    $("repoBadge").classList.remove("hidden");
-    $("btnCreateToken").href = `https://github.com/settings/tokens/new?scopes=repo,workflow&description=BotAsistente+${encodeURIComponent(REPO.repo)}`;
-  } else {
-    $("repoBadge").textContent = "Abre esta página desde GitHub Pages para guardar automáticamente";
-    $("repoBadge").classList.remove("hidden");
-    $("btnCreateToken").href = "https://github.com/settings/tokens/new?scopes=repo,workflow&description=BotAsistente";
-  }
-}
-
-function allCourseOptions() {
-  const fromMappings = Object.keys(getMappingsFromDOM());
-  const set = new Set([...detectedCourses, ...fromMappings].filter(Boolean));
-  return Array.from(set).sort((a,b)=>a.localeCompare(b,'es'));
-}
-
-function renderCourseSelect(selected = "") {
-  const select = document.createElement("select");
-  select.className = "map-code";
-  const opts = allCourseOptions();
-  const addOpt = (val, label) => {
-    const o = document.createElement("option");
-    o.value = val; o.textContent = label; select.appendChild(o);
-  };
-  addOpt("", "-- Selecciona una materia --");
-  opts.forEach(c => addOpt(c, c));
-  if (selected && !opts.includes(selected)) addOpt(selected, `${selected} (actual)`);
-  select.value = selected || "";
-  select.addEventListener("change", () => { refreshPreview(); renderIgnoreCourses(); });
-  return select;
+  $("connectBox").classList.toggle("hidden", connected);
+  $("disconnectBox").classList.toggle("hidden", !connected);
+  $("connectedBox").classList.toggle("hidden", !connected);
+  $("connBadge").textContent = connected ? "Conectado" : "Sin conectar";
+  $("connBadge").classList.toggle("ok", connected);
+  const url = (REPO.owner && REPO.repo)
+    ? `https://github.com/settings/tokens/new?scopes=repo,workflow&description=BotAsistente+${encodeURIComponent(REPO.repo)}`
+    : "https://github.com/settings/tokens/new?scopes=repo,workflow&description=BotAsistente";
+  $("btnCreateToken").href = url;
 }
 
 function getMappingsFromDOM() {
@@ -109,105 +68,79 @@ function getMappingsFromDOM() {
   });
   return mappings;
 }
-
-function addMappingRow(code = "", name = "") {
+function allCourseOptions() {
+  const set = new Set([...detectedCourses, ...Object.keys(getMappingsFromDOM())].filter(Boolean));
+  return Array.from(set).sort((a,b)=>a.localeCompare(b,'es'));
+}
+function renderCourseSelect(selected = "") {
+  const select = document.createElement("select");
+  select.className = "map-code";
+  const add = (v,l)=>{ const o=document.createElement("option"); o.value=v; o.textContent=l; select.appendChild(o); };
+  add("", "Selecciona materia...");
+  const opts = allCourseOptions();
+  opts.forEach(c => add(c,c));
+  if (selected && !opts.includes(selected)) add(selected, `${selected}`);
+  select.value = selected || "";
+  select.addEventListener("change", () => { renderIgnoreCourses(); queueAutoSave(); refreshPreview(); });
+  return select;
+}
+function addMappingRow(code="", name="") {
   const tr = document.createElement("tr");
-  const tdCode = document.createElement("td");
-  const tdName = document.createElement("td");
-  const tdDel = document.createElement("td");
-  const select = renderCourseSelect(code);
-  const input = document.createElement("input");
-  input.type = "text"; input.className = "map-name"; input.placeholder = "Ej: ingles7-9"; input.value = name;
-  input.addEventListener("input", refreshPreview);
-  const del = document.createElement("button");
-  del.className = "icon-btn del"; del.title = "Quitar"; del.textContent = "✕";
-  del.onclick = () => { tr.remove(); refreshPreview(); renderIgnoreCourses(); };
-  tdCode.appendChild(select); tdName.appendChild(input); tdDel.appendChild(del);
-  tr.append(tdCode, tdName, tdDel);
+  const td1=document.createElement("td"), td2=document.createElement("td"), td3=document.createElement("td");
+  const sel = renderCourseSelect(code);
+  const inp = document.createElement("input"); inp.type="text"; inp.className="map-name"; inp.placeholder="Apodo, ej: Inglés"; inp.value=name;
+  inp.addEventListener("input", ()=>{ queueAutoSave(); refreshPreview(); });
+  const del = document.createElement("button"); del.className="icon-btn"; del.textContent="✕";
+  del.onclick = ()=>{ tr.remove(); renderIgnoreCourses(); queueAutoSave(); refreshPreview(); };
+  td1.appendChild(sel); td2.appendChild(inp); td3.appendChild(del); tr.append(td1,td2,td3);
   $("mappingsBody").appendChild(tr);
 }
-
 function setMappings(obj) {
   $("mappingsBody").innerHTML = "";
   const entries = obj && typeof obj === "object" ? Object.entries(obj) : [];
-  if (!entries.length) addMappingRow("", "");
-  else entries.forEach(([k, v]) => addMappingRow(k, v));
+  if (!entries.length) addMappingRow("","");
+  else entries.forEach(([k,v])=>addMappingRow(k,v));
   renderIgnoreCourses();
 }
 
 function getReminderWindows() {
-  const vals = Array.from(document.querySelectorAll('#reminderChecks input[type=checkbox]:checked')).map(i => i.value);
+  const vals = Array.from(document.querySelectorAll('#reminderChecks input:checked')).map(i=>i.value);
   return vals.length ? vals.join(",") : DEFAULTS.reminder_windows;
 }
-
 function setReminderWindows(val) {
-  const parts = Array.isArray(val) ? val : String(val || "").split(",");
-  const set = new Set(parts.map(s => s.trim().toLowerCase()).filter(Boolean));
-  document.querySelectorAll('#reminderChecks input[type=checkbox]').forEach(i => i.checked = set.has(i.value));
+  const set = new Set((Array.isArray(val)?val:String(val||"").split(",")).map(s=>s.trim().toLowerCase()).filter(Boolean));
+  document.querySelectorAll('#reminderChecks input').forEach(i=>i.checked=set.has(i.value));
   if (![...document.querySelectorAll('#reminderChecks input')].some(i=>i.checked)) {
-    document.querySelector('#reminderChecks input[value="24h"]').checked = true;
-    document.querySelector('#reminderChecks input[value="3h"]').checked = true;
+    document.querySelector('#reminderChecks input[value="24h"]').checked=true;
+    document.querySelector('#reminderChecks input[value="3h"]').checked=true;
   }
 }
+function getQuietHours(){ return $("quietEnabled").checked ? `${$("quietStart").value||"23:00"}-${$("quietEnd").value||"07:00"}` : ""; }
+function setQuietHours(val){ const m=String(val||"").match(/^(\d{2}:\d{2})-(\d{2}:\d{2})$/); $("quietEnabled").checked=!!m; if(m){$("quietStart").value=m[1];$("quietEnd").value=m[2];} }
 
-function getQuietHours() {
-  if (!$("quietEnabled").checked) return "";
-  return `${$("quietStart").value || "23:00"}-${$("quietEnd").value || "07:00"}`;
-}
-function setQuietHours(val) {
-  const m = String(val || "").match(/^(\d{2}:\d{2})-(\d{2}:\d{2})$/);
-  if (m) { $("quietEnabled").checked = true; $("quietStart").value = m[1]; $("quietEnd").value = m[2]; }
-  else { $("quietEnabled").checked = false; }
-}
-
-function getIgnoreKeywords() {
-  const vals = [];
-  document.querySelectorAll('#ignoreKeywordChecks input[type=checkbox]:checked').forEach(i => vals.push(i.value));
-  document.querySelectorAll('#customIgnoreList .chip').forEach(c => vals.push(c.dataset.value));
+function getIgnoreKeywords(){
+  const vals=[...document.querySelectorAll('#ignoreKeywordChecks input:checked')].map(i=>i.value);
+  document.querySelectorAll('#customIgnoreList .chip').forEach(c=>vals.push(c.dataset.value));
   return [...new Set(vals.filter(Boolean))];
 }
-function renderCustomIgnoreKeywords(words) {
-  const wrap = $("customIgnoreList"); wrap.innerHTML = "";
-  words.forEach(w => {
-    const chip = document.createElement("span"); chip.className = "chip"; chip.dataset.value = w;
-    chip.innerHTML = `<span>${w}</span>`;
-    const b = document.createElement("button"); b.type="button"; b.textContent="✕";
-    b.onclick=()=>{ chip.remove(); refreshPreview(); };
-    chip.appendChild(b); wrap.appendChild(chip);
-  });
+function renderCustomIgnoreKeywords(words){
+  const wrap=$("customIgnoreList"); wrap.innerHTML="";
+  words.forEach(w=>{ const c=document.createElement("span"); c.className="chip"; c.dataset.value=w; c.innerHTML=`<span></span>`; c.querySelector("span").textContent=w; const b=document.createElement("button"); b.type="button"; b.textContent="✕"; b.onclick=()=>{c.remove(); queueAutoSave(); refreshPreview();}; c.appendChild(b); wrap.appendChild(c); });
 }
-function setIgnoreKeywords(arr) {
-  const set = new Set((arr||[]).map(s=>String(s).toLowerCase().trim()).filter(Boolean));
-  document.querySelectorAll('#ignoreKeywordChecks input[type=checkbox]').forEach(i => { i.checked = set.has(i.value.toLowerCase()); if(i.checked) set.delete(i.value.toLowerCase()); });
+function setIgnoreKeywords(arr){
+  const set=new Set((arr||[]).map(s=>String(s).toLowerCase().trim()).filter(Boolean));
+  document.querySelectorAll('#ignoreKeywordChecks input').forEach(i=>{ const on=set.has(i.value.toLowerCase()); i.checked=on; if(on) set.delete(i.value.toLowerCase()); });
   renderCustomIgnoreKeywords([...set]);
 }
+function getIgnoreCourses(){ return [...document.querySelectorAll('#ignoreCoursesChecks input:checked')].map(i=>i.value); }
+function renderIgnoreCourses(){
+  const prev=new Set(getIgnoreCourses()); const courses=allCourseOptions(); const box=$("ignoreCoursesChecks"); box.innerHTML="";
+  if(!courses.length){ box.innerHTML='<span class="muted small">Las materias aparecerán aquí cuando se detecten.</span>'; return; }
+  courses.forEach(c=>{ const l=document.createElement("label"); const cb=document.createElement("input"); cb.type="checkbox"; cb.value=c; cb.checked=prev.has(c); cb.addEventListener("change",()=>{queueAutoSave(); refreshPreview();}); const sp=document.createElement("span"); sp.textContent=c; l.append(cb,sp); box.appendChild(l); });
+}
+function setIgnoreCourses(arr){ renderIgnoreCourses(); const set=new Set(arr||[]); document.querySelectorAll('#ignoreCoursesChecks input').forEach(i=>i.checked=set.has(i.value)); }
 
-function renderIgnoreCourses() {
-  const container = $("ignoreCoursesChecks");
-  const prev = new Set(getIgnoreCourses());
-  const courses = allCourseOptions();
-  container.innerHTML = "";
-  if (!courses.length) { container.innerHTML = `<span class="muted">Aún no hay materias detectadas. Se mostrarán aquí cuando lleguen del calendario.</span>`; return; }
-  courses.forEach(c => {
-    const id = "ig_" + btoa(unescape(encodeURIComponent(c))).replace(/[^a-zA-Z0-9]/g,'').slice(0,16);
-    const label = document.createElement("label");
-    label.innerHTML = `<input type="checkbox" id="${id}" value="${c.replace(/"/g,'&quot;')}"> <span></span>`;
-    label.querySelector("span").textContent = c;
-    label.querySelector("input").checked = prev.has(c);
-    label.querySelector("input").addEventListener("change", refreshPreview);
-    container.appendChild(label);
-  });
-}
-function getIgnoreCourses() {
-  return Array.from(document.querySelectorAll('#ignoreCoursesChecks input[type=checkbox]:checked')).map(i=>i.value);
-}
-function setIgnoreCourses(arr) {
-  renderIgnoreCourses();
-  const set = new Set(arr||[]);
-  document.querySelectorAll('#ignoreCoursesChecks input[type=checkbox]').forEach(i=>i.checked=set.has(i.value));
-}
-
-function formToConfig() {
+function formToConfig(){
   return {
     timezone: $("timezone").value || DEFAULTS.timezone,
     reminder_windows: getReminderWindows(),
@@ -217,196 +150,146 @@ function formToConfig() {
     ignore_courses: getIgnoreCourses(),
     ignore_keywords: getIgnoreKeywords(),
     course_mappings: getMappingsFromDOM(),
-    state_keep_days: Math.max(1, parseInt($("stateKeepDays").value || "45", 10))
+    state_keep_days: Math.max(1, parseInt($("stateKeepDays").value||"45",10))
   };
 }
-
-function applyConfig(cfg) {
-  const c = { ...DEFAULTS, ...(cfg || {}) };
-  $("timezone").value = c.timezone || DEFAULTS.timezone;
+function applyConfig(cfg){
+  const c={...DEFAULTS,...(cfg||{})};
+  $("timezone").value=c.timezone||DEFAULTS.timezone;
   setReminderWindows(c.reminder_windows);
-  setQuietHours(c.quiet_hours || "");
-  $("notifyNew").checked = !!c.notify_new_tasks;
-  $("notifyDueChanges").checked = !!c.notify_due_changes;
-  $("stateKeepDays").value = c.state_keep_days || 45;
-  setMappings(c.course_mappings || {});
-  setIgnoreKeywords(c.ignore_keywords || []);
-  setIgnoreCourses(c.ignore_courses || []);
+  setQuietHours(c.quiet_hours||"");
+  $("notifyNew").checked=!!c.notify_new_tasks;
+  $("notifyDueChanges").checked=!!c.notify_due_changes;
+  $("stateKeepDays").value=c.state_keep_days||45;
+  setMappings(c.course_mappings||{});
+  setIgnoreKeywords(c.ignore_keywords||[]);
+  setIgnoreCourses(c.ignore_courses||[]);
   refreshPreview();
 }
+function refreshPreview(){ $("jsonPreview").value = JSON.stringify(formToConfig(), null, 2); }
 
-function refreshPreview() { $("jsonPreview").value = JSON.stringify(formToConfig(), null, 2); }
-
-async function loadDetectedCourses() {
-  if (!REPO.owner) return;
-  try {
-    const r = await fetch(`https://raw.githubusercontent.com/${REPO.owner}/${REPO.repo}/main/docs/courses.json?ts=${Date.now()}`, { cache: "no-store" });
-    if (!r.ok) throw new Error("no courses");
-    const data = await r.json();
-    if (Array.isArray(data)) detectedCourses = data.map(s=>String(s)).filter(Boolean);
-    setStatus("coursesStatus", detectedCourses.length ? `${detectedCourses.length} materias detectadas.` : "Aún no hay materias detectadas. Ejecuta una prueba cuando ya tengas el calendario conectado.", detectedCourses.length?"ok":"info");
-  } catch {
-    setStatus("coursesStatus", "Aún no se pudo cargar la lista de materias detectadas.", "info");
-  }
-  const current = getMappingsFromDOM();
-  setMappings(current);
-  setIgnoreCourses(getIgnoreCourses());
+async function loadDetectedCourses(){
+  if(!REPO.owner) return;
+  try{
+    const r=await fetch(`https://raw.githubusercontent.com/${REPO.owner}/${REPO.repo}/main/docs/courses.json?ts=${Date.now()}`,{cache:"no-store"});
+    if(r.ok){ const data=await r.json(); if(Array.isArray(data)) detectedCourses=data.map(String).filter(Boolean); }
+  }catch{}
+  setStatus("coursesStatus", detectedCourses.length ? `${detectedCourses.length} materias detectadas.` : "Aún no hay materias detectadas. Pulsa “Probar ahora” después de guardar tus datos.", detectedCourses.length?"ok":"info");
+  setMappings(getMappingsFromDOM()); setIgnoreCourses(getIgnoreCourses());
 }
-
-async function loadConfigFromRepo() {
-  if (!REPO.owner) { applyConfig(DEFAULTS); return; }
-  try {
-    const data = await fetch(`https://raw.githubusercontent.com/${REPO.owner}/${REPO.repo}/main/docs/config.json?ts=${Date.now()}`, { cache: "no-store" });
-    if (data.ok) { applyConfig(await data.json()); return; }
-  } catch {}
-  try { const local = await fetch("config.json", { cache: "no-store" }); if (local.ok) { applyConfig(await local.json()); return; } } catch {}
+async function loadConfigFromRepo(){
+  if(!REPO.owner){ applyConfig(DEFAULTS); return; }
+  try{ const r=await fetch(`https://raw.githubusercontent.com/${REPO.owner}/${REPO.repo}/main/docs/config.json?ts=${Date.now()}`,{cache:"no-store"}); if(r.ok){ applyConfig(await r.json()); return; } }catch{}
+  try{ const r=await fetch("config.json",{cache:"no-store"}); if(r.ok){ applyConfig(await r.json()); return; } }catch{}
   applyConfig(DEFAULTS);
 }
 
-async function getFileSha(path) {
-  try { const data = await ghFetch(`/repos/${REPO.owner}/${REPO.repo}/contents/${path}?ref=main`); return data.sha; }
-  catch (e) { if (e.status === 404) return null; throw e; }
-}
-function toBase64Utf8(str) { return btoa(unescape(encodeURIComponent(str))); }
-async function saveFileToRepo(path, content, message) {
+function toBase64Utf8(str){ return btoa(unescape(encodeURIComponent(str))); }
+async function getFileSha(path){ try{ const d=await ghFetch(`/repos/${REPO.owner}/${REPO.repo}/contents/${path}?ref=main`); return d.sha; }catch(e){ if(e.status===404) return null; throw e; } }
+async function saveFileToRepo(path, content, message){
   const sha = await getFileSha(path);
-  const body = { message, content: toBase64Utf8(content), branch: "main" };
-  if (sha) body.sha = sha;
+  const body = { message, content: toBase64Utf8(content), branch:"main" }; if(sha) body.sha=sha;
   const safePath = path.split("/").map(encodeURIComponent).join("/");
-  return ghFetch(`/repos/${REPO.owner}/${REPO.repo}/contents/${safePath}`, {
-    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
-  });
+  return ghFetch(`/repos/${REPO.owner}/${REPO.repo}/contents/${safePath}`, { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
 }
 
-async function upsertSecret(name, value) {
-  if (!window.sodium) throw new Error("No se pudo cargar la librería de cifrado. Recarga la página.");
+async function upsertSecret(name, value){
+  if(!window.sodium) throw new Error("No se pudo cargar el cifrado. Recarga la página.");
   await sodium.ready;
   const keyData = await ghFetch(`/repos/${REPO.owner}/${REPO.repo}/actions/secrets/public-key`);
   const binKey = sodium.from_base64(keyData.key, sodium.base64_variants.ORIGINAL);
-  const binVal = sodium.from_string(value);
-  const enc = sodium.crypto_box_seal(binVal, binKey);
+  const enc = sodium.crypto_box_seal(sodium.from_string(value), binKey);
   const encrypted_value = sodium.to_base64(enc, sodium.base64_variants.ORIGINAL);
-  await ghFetch(`/repos/${REPO.owner}/${REPO.repo}/actions/secrets/${name}`, {
-    method: "PUT", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ encrypted_value, key_id: keyData.key_id })
-  });
+  await ghFetch(`/repos/${REPO.owner}/${REPO.repo}/actions/secrets/${name}`, { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({encrypted_value, key_id:keyData.key_id}) });
 }
 
-function addStep(msg, cls = "") { const d = document.createElement("div"); d.className = `step ${cls}`.trim(); d.textContent = msg; $("setupSteps").appendChild(d); return d; }
+async function ensureReady(){
+  if(!REPO.owner) throw new Error("Abre esta página desde tu enlace de GitHub Pages.");
+  if(!hasToken()) throw new Error("Conecta tu llave de GitHub primero.");
+}
 
-async function connectGitHub() {
-  const token = $("ghToken").value.trim();
-  if (!token) return setStatus("ghStatus", "Pega tu llave de GitHub primero.", "error");
-  if (!REPO.owner) return setStatus("ghStatus", "Abre esta página desde tu GitHub Pages para conectarla con tu repo.", "error");
+async function connectGitHub(){
+  const token=$("ghToken").value.trim();
+  if(!token) return setStatus("ghStatus","Pega tu llave de GitHub.","error");
+  if(!REPO.owner) return setStatus("ghStatus","Abre esta página desde tu GitHub Pages para conectarla.","error");
   localStorage.setItem(TOKEN_KEY, token);
-  try {
-    const user = await ghFetch("/user");
-    await ghFetch(`/repos/${REPO.owner}/${REPO.repo}`);
-    setStatus("ghStatus", `Conectado como ${user.login}.`, "ok");
-    $("ghToken").value = ""; updateGhUI();
-  } catch (e) {
-    localStorage.removeItem(TOKEN_KEY); updateGhUI();
-    setStatus("ghStatus", `No se pudo conectar: ${e.message}. Revisa que la llave tenga permisos repo y workflow.`, "error");
-  }
+  try{ const u=await ghFetch("/user"); await ghFetch(`/repos/${REPO.owner}/${REPO.repo}`); setStatus("ghStatus",`Conectado como ${u.login}.`,"ok"); $("ghToken").value=""; updateGhUI(); }
+  catch(e){ localStorage.removeItem(TOKEN_KEY); updateGhUI(); setStatus("ghStatus",`No se pudo conectar: ${e.message}`,"error"); }
 }
-function disconnectGitHub() { localStorage.removeItem(TOKEN_KEY); updateGhUI(); setStatus("ghStatus", "Llave desconectada de este navegador.", "info"); }
-async function ensureGhReady() {
-  if (!hasToken()) throw new Error("Primero conecta tu GitHub en el Paso 1.");
-  if (!REPO.owner) throw new Error("Abre esta página desde GitHub Pages (tu repo) para guardar automático.");
+function disconnectGitHub(){ localStorage.removeItem(TOKEN_KEY); updateGhUI(); setStatus("ghStatus","Desconectado.","info"); }
+
+async function saveSecretsAndActivate(){
+  try{
+    await ensureReady();
+    const ics=$("icsUrl").value.trim(), tg=$("tgToken").value.trim(), chat=$("chatId").value.trim();
+    if(!ics||!tg||!chat) throw new Error("Completa el enlace del calendario, token de Telegram y Chat ID.");
+    if(!/^https?:\/\//i.test(ics)) throw new Error("El enlace del calendario debe empezar con http:// o https://");
+    setStatus("setupStatus","Guardando...", "info");
+    await upsertSecret("ICS_URL", ics);
+    await upsertSecret("TELEGRAM_TOKEN", tg);
+    await upsertSecret("CHAT_ID", chat);
+    try{ await ghFetch(`/repos/${REPO.owner}/${REPO.repo}/actions/workflows/check_deadlines.yml/enable`,{method:"PUT"}); }catch{}
+    try{ await saveConfig(true); }catch{}
+    setStatus("setupStatus","✅ Guardado y activado. Pulsa “Probar ahora” y revisa tu Telegram.", "ok");
+  }catch(e){ setStatus("setupStatus", e.message, "error"); }
 }
 
-async function saveSecretsAndActivate() {
-  $("setupSteps").innerHTML = "";
-  try {
-    await ensureGhReady();
-    const ics = $("icsUrl").value.trim(), tg = $("tgToken").value.trim(), chat = $("chatId").value.trim();
-    if (!ics || !tg || !chat) throw new Error("Completa el enlace del calendario, el token del bot y el chat ID.");
-    if (!/^https?:\/\//i.test(ics)) throw new Error("El enlace del calendario debe empezar con http:// o https://");
-    let s = addStep("Guardando enlace del calendario...", "run"); await upsertSecret("ICS_URL", ics); s.textContent="✅ Enlace del calendario guardado"; s.className="step ok";
-    s = addStep("Guardando token de Telegram...", "run"); await upsertSecret("TELEGRAM_TOKEN", tg); s.textContent="✅ Token de Telegram guardado"; s.className="step ok";
-    s = addStep("Guardando chat ID...", "run"); await upsertSecret("CHAT_ID", chat); s.textContent="✅ Chat ID guardado"; s.className="step ok";
-    s = addStep("Activando workflow...", "run");
-    try { await ghFetch(`/repos/${REPO.owner}/${REPO.repo}/actions/workflows/check_deadlines.yml/enable`, { method: "PUT" }); s.textContent="✅ Workflow activado"; s.className="step ok"; }
-    catch (e) { s.textContent=`⚠️ No pude activar el workflow automáticamente (${e.message}). Actívalo manualmente en Actions.`; s.className="step err"; }
-    setStatus("setupStatus", "Listo. Ve a “Materias y avisos”, ajusta nombres y pulsa “Probar ahora”.", "ok");
-  } catch (e) { addStep(`❌ ${e.message}`, "err"); setStatus("setupStatus", e.message, "error"); }
-}
-
-async function saveConfig() {
-  try {
-    await ensureGhReady();
-    setStatus("configStatus", "Guardando configuración en GitHub...", "info");
+async function saveConfig(silent=false){
+  try{
+    await ensureReady();
+    if(!silent) setStatus("configStatus","Guardando...","info");
     const content = JSON.stringify(formToConfig(), null, 2) + "\n";
     await saveFileToRepo("docs/config.json", content, "chore: actualizar config desde interfaz web");
-    try { await saveFileToRepo("config.json", content, "chore: sincronizar config.json desde interfaz web"); } catch {}
-    setStatus("configStatus", "✅ Configuración guardada. El bot la usará en la próxima ejecución (cada ~5 min).", "ok");
-  } catch (e) { setStatus("configStatus", `No se pudo guardar: ${e.message}`, "error"); }
+    try{ await saveFileToRepo("config.json", content, "chore: sincronizar config.json"); }catch{}
+    if(!silent) setStatus("configStatus","✅ Ajustes guardados.","ok");
+    return true;
+  }catch(e){ if(!silent) setStatus("configStatus", `No se pudo guardar: ${e.message}`, "error"); throw e; }
 }
 
-async function testRun() {
-  try {
-    await ensureGhReady();
-    setStatus("setupStatus", "Ejecutando prueba en GitHub Actions...", "info");
-    await ghFetch(`/repos/${REPO.owner}/${REPO.repo}/actions/workflows/check_deadlines.yml/dispatches`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ref: "main" })
-    });
-    setStatus("setupStatus", "✅ Prueba iniciada. Revisa tu Telegram y Actions en 1-2 minutos; luego pulsa “Actualizar lista de materias”.", "ok");
-  } catch (e) { setStatus("setupStatus", `No se pudo iniciar la prueba: ${e.message}. Puedes ejecutarla manualmente en Actions.`, "error"); }
+function queueAutoSave(){
+  if(!hasToken() || !REPO.owner) return;
+  clearTimeout(saveTimer);
+  setStatus("configStatus","Guardando cambios...", "info");
+  saveTimer = setTimeout(async ()=>{
+    if(saving) return; saving=true;
+    try{ await saveConfig(true); setStatus("configStatus","✅ Cambios guardados.","ok"); }
+    catch(e){ setStatus("configStatus","No se pudo guardar automáticamente.","error"); }
+    finally{ saving=false; }
+  }, 900);
 }
 
-function setupTabs() {
-  document.querySelectorAll(".tab").forEach(btn => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
-      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
-      btn.classList.add("active");
-      $(`tab-${btn.dataset.tab}`).classList.add("active");
-    });
-  });
+async function testRun(){
+  try{
+    await ensureReady();
+    setStatus("setupStatus","Iniciando prueba...","info");
+    await ghFetch(`/repos/${REPO.owner}/${REPO.repo}/actions/workflows/check_deadlines.yml/dispatches`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ref:"main"})});
+    setStatus("setupStatus","✅ Prueba iniciada. Revisa Telegram en 1-2 minutos.","ok");
+    setTimeout(loadDetectedCourses, 70000);
+  }catch(e){ setStatus("setupStatus", `No se pudo iniciar la prueba: ${e.message}`, "error"); }
 }
 
-function bindUI() {
-  $("btnConnect").onclick = connectGitHub;
-  $("btnDisconnect").onclick = disconnectGitHub;
-  $("btnSaveSecrets").onclick = saveSecretsAndActivate;
-  $("btnSaveConfig").onclick = saveConfig;
-  $("btnTestRun").onclick = testRun;
-  $("btnReloadConfig").onclick = async () => { await loadConfigFromRepo(); await loadDetectedCourses(); setStatus("configStatus", "Configuración recargada.", "ok"); };
-  $("btnRefreshCourses").onclick = loadDetectedCourses;
-  $("addMapping").onclick = () => { addMappingRow(); refreshPreview(); renderIgnoreCourses(); };
-  $("showIcs").onchange = (e) => $("icsUrl").type = e.target.checked ? "text" : "password";
-  $("showTg").onchange = (e) => { const t = e.target.checked ? "text" : "password"; $("tgToken").type = t; $("chatId").type = t; };
-  $("quietEnabled").onchange = refreshPreview;
-  $("quietStart").onchange = refreshPreview;
-  $("quietEnd").onchange = refreshPreview;
-  $("addIgnoreKeyword").onclick = () => {
-    const v = $("customIgnoreKeyword").value.trim().toLowerCase();
-    if (!v) return;
-    const existing = new Set(getIgnoreKeywords());
-    if (!existing.has(v)) { renderCustomIgnoreKeywords([...document.querySelectorAll('#customIgnoreList .chip')].map(c=>c.dataset.value).concat(v)); refreshPreview(); }
-    $("customIgnoreKeyword").value = "";
-  };
-  $("downloadBtn").onclick = () => { const blob = new Blob([$("jsonPreview").value], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "config.json"; a.click(); URL.revokeObjectURL(a.href); };
-  $("copyBtn").onclick = async () => { try { await navigator.clipboard.writeText($("jsonPreview").value); setStatus("configStatus","JSON copiado.","ok"); } catch { setStatus("configStatus","No se pudo copiar automáticamente.","error"); } };
-  $("importFile").addEventListener("change", async (e) => {
-    const f = e.target.files?.[0]; if (!f) return;
-    try { applyConfig(JSON.parse(await f.text())); setStatus("configStatus", `Importado: ${f.name}. Pulsa "Guardar cambios" para aplicarlo.`, "ok"); }
-    catch (err) { setStatus("configStatus", "JSON inválido: " + err.message, "error"); }
-    e.target.value = "";
-  });
-  ["timezone","stateKeepDays"].forEach(id => $(id).addEventListener("change", refreshPreview));
-  ["notifyNew","notifyDueChanges"].forEach(id => $(id).addEventListener("change", refreshPreview));
-  document.querySelectorAll('#reminderChecks input, #ignoreKeywordChecks input').forEach(i=>i.addEventListener('change', refreshPreview));
+function bindUI(){
+  $("btnConnect").onclick=connectGitHub;
+  $("btnDisconnect").onclick=disconnectGitHub;
+  $("btnSaveSecrets").onclick=saveSecretsAndActivate;
+  $("btnTestRun").onclick=testRun;
+  $("btnSaveConfig").onclick=()=>saveConfig(false);
+  $("btnRefreshCourses").onclick=loadDetectedCourses;
+  $("addMapping").onclick=()=>{ addMappingRow(); renderIgnoreCourses(); queueAutoSave(); refreshPreview(); };
+  $("showIcs").onchange=e=>$("icsUrl").type=e.target.checked?"text":"password";
+  $("showTg").onchange=e=>{ const t=e.target.checked?"text":"password"; $("tgToken").type=t; $("chatId").type=t; };
+  $("addIgnoreKeyword").onclick=()=>{ const v=$("customIgnoreKeyword").value.trim().toLowerCase(); if(!v) return; const ex=new Set(getIgnoreKeywords()); if(!ex.has(v)){ const current=[...document.querySelectorAll('#customIgnoreList .chip')].map(c=>c.dataset.value); renderCustomIgnoreKeywords([...current, v]); queueAutoSave(); refreshPreview(); } $("customIgnoreKeyword").value=""; };
+  $("downloadBtn").onclick=()=>{ const a=document.createElement("a"); const blob=new Blob([$("jsonPreview").value],{type:"application/json"}); a.href=URL.createObjectURL(blob); a.download="config.json"; a.click(); URL.revokeObjectURL(a.href); };
+  $("copyBtn").onclick=async()=>{ try{ await navigator.clipboard.writeText($("jsonPreview").value); setStatus("configStatus","JSON copiado.","ok"); }catch{ setStatus("configStatus","No se pudo copiar.","error"); } };
+  $("importFile").addEventListener("change", async e=>{ const f=e.target.files?.[0]; if(!f) return; try{ applyConfig(JSON.parse(await f.text())); setStatus("configStatus",`Importado. Guardando...`,"info"); await saveConfig(true); setStatus("configStatus","✅ Importado y guardado.","ok"); }catch(err){ setStatus("configStatus","JSON inválido.","error"); } e.target.value=""; });
+  ["timezone","stateKeepDays","quietEnabled","quietStart","quietEnd","notifyNew","notifyDueChanges"].forEach(id=>$(id).addEventListener("change",()=>{queueAutoSave(); refreshPreview();}));
+  document.querySelectorAll('#reminderChecks input, #ignoreKeywordChecks input').forEach(i=>i.addEventListener('change',()=>{queueAutoSave(); refreshPreview();}));
 }
 
-async function init() {
-  setupTabs(); bindUI(); updateGhUI(); applyConfig(DEFAULTS);
+async function init(){
+  bindUI(); updateGhUI(); applyConfig(DEFAULTS);
   await loadConfigFromRepo();
   await loadDetectedCourses();
-  if (hasToken() && REPO.owner) {
-    try { const u = await ghFetch("/user"); setStatus("ghStatus", `Conectado como ${u.login}.`, "ok"); }
-    catch { localStorage.removeItem(TOKEN_KEY); updateGhUI(); }
-  }
+  if(hasToken() && REPO.owner){ try{ const u=await ghFetch("/user"); setStatus("ghStatus",`Conectado como ${u.login}.`,"ok"); }catch{ localStorage.removeItem(TOKEN_KEY); updateGhUI(); } }
 }
-
 init();
