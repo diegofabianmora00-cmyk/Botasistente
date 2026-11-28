@@ -11,31 +11,26 @@ Sistema gratuito para avisar por Telegram cuando vencen tareas del aula virtual 
 ## Guía rápida (para ti o para un amigo, sin programar)
 
 ### 1) Crear tu copia
-- En GitHub, abre este repo y usa **Use this template** > **Create a new repository**.
-- Ponlo **Private**.
+- En GitHub, abre este repo y pulsa **Use this template** > **Create a new repository**.
+- Ponlo **Private** (recomendado) o **Public** (necesario para GitHub Pages gratis).
 
-### 2) Crear bot y obtener datos (no compartirlos)
-- **ICS_URL (Moodle):** Moodle > Calendario > Exportar/Administrar suscripción > URL calendario (todos los eventos). Guárdalo como secreto.
-- **TELEGRAM_TOKEN:** en Telegram habla con `@BotFather` > `/newbot` > guarda el token.
-- **CHAT_ID:** envía un mensaje a tu bot, abre `https://api.telegram.org/botTU_TOKEN/getUpdates` y copia `chat.id`.
+### 2) Activar la página web
+- En tu nuevo repo: **Settings** > **Pages**.
+- En **Build and deployment** > Source: **Deploy from a branch**.
+- Branch: `main` y carpeta `/docs` > **Save**.
+- Espera 1-2 min y abre la URL que te da Pages (ej. `https://TU_USUARIO.github.io/TU_REPO/`).
 
-### 3) Guardar secretos en GitHub
-- Repo > **Settings** > **Secrets and variables** > **Actions** > **New repository secret**.
-- Crea: `ICS_URL`, `TELEGRAM_TOKEN`, `CHAT_ID`.
+### 3) Configurar todo desde la web (automático)
+- Abre tu página web y sigue el asistente:
+  1. **Conecta GitHub**: pulsa “Crear llave automáticamente”, genera el token en GitHub, pégalo y conéctalo (se guarda solo en tu navegador).
+  2. **Pega tu enlace de calendario Moodle** (el asistente te muestra dónde conseguirlo).
+  3. **Pon tu token de Telegram y Chat ID** (con instrucciones).
+  4. Pulsa **“Guardar y activar sistema”**. La web guarda los secretos en GitHub y activa el workflow por ti.
+- Ve a la pestaña **Materias y avisos**, ajusta nombres (ej. `ING-003 -> ingles7-9`) y pulsa **Guardar cambios**. Se guarda automático en el repo, sin copiar/pegar JSON.
+- Pulsa **“Probar ahora”** para ejecutar una prueba.
 
-### 4) Activar automatización
-- Repo > **Actions** > habilita workflows si GitHub lo pide.
-- Entra a “Revisar vencimientos del aula” > **Run workflow** (rama `main`).
-
-### 5) Activar interfaz web
-- **Opción A (GitHub Pages, requiere repo público en GitHub Free):** Repo > **Settings** > **General** > cambia visibilidad a **Public** si estás en plan Free. Luego **Settings** > **Pages** > Source: **Deploy from a branch**, Branch `main`, carpeta `/docs` > Save. Abre la URL que muestre (ej. `https://TU_USUARIO.github.io/TU_REPO/`).
-  - Los secretos (`ICS_URL`, `TELEGRAM_TOKEN`, `CHAT_ID`) siguen seguros en GitHub Secrets aunque el repo sea público. No se suben al código.
-- **Opción B (repo privado, sin Pages):** descarga el repo (Code > Download ZIP) o usa tus archivos locales y abre `docs/index.html` en tu navegador. Usa “Importar config.json” para cargar tu config actual, edita y descarga el nuevo `config.json`; luego súbelo a `docs/config.json` en GitHub.
-
-### 6) Configurar materias y ajustes
-- En la web, edita el mapeo de materias (ej. `ING-003 -> ingles7-9`) y ajustes.
-- Clic en **Descargar config.json**.
-- En GitHub, ve a la carpeta `docs/` del repo > **Add file** > **Upload files** y sube el `config.json` descargado (reemplazando el existente). El workflow lo leerá en la próxima ejecución.
+### Para compartir con un amigo
+Solo envíale el link del repo y dile: “Usa este template, activa Pages y sigue la página web”. Cada quien usa su propio repo/calendario/Telegram.
 
 ## Configuración (`config.json`)
 Se puede editar desde la web o a mano. Env vars tienen prioridad sobre `config.json`.
