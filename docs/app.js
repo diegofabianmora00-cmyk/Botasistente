@@ -268,6 +268,21 @@ async function testRun(){
   }catch(e){ setStatus("setupStatus", `No se pudo iniciar la prueba: ${e.message}`, "error"); }
 }
 
+function updateChatIdLink(){
+  const raw = ($("botUsername")?.value || "").trim().replace(/^@/, "");
+  const m = raw.match(/[A-Za-z0-9_]+bot\b/i) || raw.match(/[A-Za-z0-9_]{3,}/);
+  const username = m ? m[0] : "";
+  const btn = $("btnOpenChatId");
+  const token = $("tgToken").value.trim();
+  if(token){
+    btn.href = `https://api.telegram.org/bot${encodeURIComponent(token)}/getUpdates`;
+    btn.classList.remove("disabled");
+  } else {
+    btn.href = "#";
+  }
+  if(username) $("botUsername").dataset.username = username;
+}
+
 function bindUI(){
   $("btnConnect").onclick=connectGitHub;
   $("btnDisconnect").onclick=disconnectGitHub;
@@ -278,6 +293,13 @@ function bindUI(){
   $("addMapping").onclick=()=>{ addMappingRow(); renderIgnoreCourses(); queueAutoSave(); refreshPreview(); };
   $("showIcs").onchange=e=>$("icsUrl").type=e.target.checked?"text":"password";
   $("showTg").onchange=e=>{ const t=e.target.checked?"text":"password"; $("tgToken").type=t; $("chatId").type=t; };
+  $("tgToken").addEventListener("input", updateChatIdLink);
+  $("botUsername").addEventListener("input", updateChatIdLink);
+  $("btnOpenChatId").onclick=(e)=>{
+    const token=$("tgToken").value.trim();
+    if(!token){ e.preventDefault(); setStatus("setupStatus","Pega primero el token del bot para abrir el enlace de Chat ID.","error"); return; }
+    updateChatIdLink();
+  };
   $("addIgnoreKeyword").onclick=()=>{ const v=$("customIgnoreKeyword").value.trim().toLowerCase(); if(!v) return; const ex=new Set(getIgnoreKeywords()); if(!ex.has(v)){ const current=[...document.querySelectorAll('#customIgnoreList .chip')].map(c=>c.dataset.value); renderCustomIgnoreKeywords([...current, v]); queueAutoSave(); refreshPreview(); } $("customIgnoreKeyword").value=""; };
   $("downloadBtn").onclick=()=>{ const a=document.createElement("a"); const blob=new Blob([$("jsonPreview").value],{type:"application/json"}); a.href=URL.createObjectURL(blob); a.download="config.json"; a.click(); URL.revokeObjectURL(a.href); };
   $("copyBtn").onclick=async()=>{ try{ await navigator.clipboard.writeText($("jsonPreview").value); setStatus("configStatus","JSON copiado.","ok"); }catch{ setStatus("configStatus","No se pudo copiar.","error"); } };
@@ -288,6 +310,7 @@ function bindUI(){
 
 async function init(){
   bindUI(); updateGhUI(); applyConfig(DEFAULTS);
+  updateChatIdLink();
   await loadConfigFromRepo();
   await loadDetectedCourses();
   if(hasToken() && REPO.owner){ try{ const u=await ghFetch("/user"); setStatus("ghStatus",`Conectado como ${u.login}.`,"ok"); }catch{ localStorage.removeItem(TOKEN_KEY); updateGhUI(); } }

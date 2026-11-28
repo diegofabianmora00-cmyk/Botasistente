@@ -56,7 +56,13 @@
       <label class="check"><input type="checkbox" id="showTg"> Mostrar datos de Telegram</label>
       <details class="help"><summary>¿Cómo obtengo esto?</summary>
         <p>1) En Telegram, habla con <b>@BotFather</b>, envía <code>/newbot</code> y copia el token.<br>
-        2) Envía “hola” a tu bot. Abre <code>https://api.telegram.org/botTU_TOKEN/getUpdates</code> y copia el número <code>chat.id</code>.</p>
+        2) Abre tu bot, pulsa <b>Iniciar</b> y envíale “hola”.<br>
+        3) Escribe el nombre de usuario de tu bot aquí abajo y pulsa “Abrir para ver mi Chat ID”.</p>
+        <div class="row mt">
+          <input id="botUsername" type="text" placeholder="Nombre del bot (ej: miaviso_bot)">
+          <a id="btnOpenChatId" class="btn" href="#" target="_blank" rel="noopener">Abrir para ver mi Chat ID</a>
+        </div>
+        <p class="muted small">Busca el número <code>"chat":{"id": ...}</code> en la página que se abre y cópialo en “Tu Chat ID”.</p>
       </details>
 
       <div class="row mt">
