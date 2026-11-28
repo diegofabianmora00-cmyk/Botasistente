@@ -12,7 +12,7 @@ import requests
 from icalendar import Calendar
 
 BASE_DIR = Path(__file__).resolve().parent
-DEFAULT_CONFIG_PATHS = ["config.json", "docs/config.json"]
+DEFAULT_CONFIG_PATHS = ["docs/config.json", "config.json"]
 SENT_FILE = Path(os.getenv("STATE_FILE", "sent.json"))
 LOG = logging.getLogger("aula-notifier")
 DEFAULTS = {

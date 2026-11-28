@@ -35,7 +35,7 @@ Sistema gratuito para avisar por Telegram cuando vencen tareas del aula virtual 
 ### 6) Configurar materias y ajustes
 - En la web, edita el mapeo de materias (ej. `ING-003 -> ingles7-9`) y ajustes.
 - Clic en **Descargar config.json**.
-- Sube el archivo al repo (reemplazando `config.json` en la raíz). El workflow lo leerá en la próxima ejecución.
+- En GitHub, ve a la carpeta `docs/` del repo > **Add file** > **Upload files** y sube el `config.json` descargado (reemplazando el existente). El workflow lo leerá en la próxima ejecución.
 
 ## Configuración (`config.json`)
 Se puede editar desde la web o a mano. Env vars tienen prioridad sobre `config.json`.
