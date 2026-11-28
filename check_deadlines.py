@@ -14,6 +14,7 @@ from icalendar import Calendar
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_CONFIG_PATHS = ["docs/config.json", "config.json"]
 SENT_FILE = Path(os.getenv("STATE_FILE", "sent.json"))
+COURSES_FILE = BASE_DIR / "docs" / "courses.json"
 LOG = logging.getLogger("aula-notifier")
 DEFAULTS = {
     "timezone": "America/Santo_Domingo",
@@ -487,6 +488,7 @@ def main():
     reminders, known_events = pruned_reminders, pruned_events
 
     events_seen = upcoming = sent_count = 0
+    discovered_courses = set()
 
     for component in cal.walk():
         if component.name != "VEVENT":
@@ -500,6 +502,8 @@ def main():
         upcoming += 1
         summary = str(component.get("SUMMARY") or "(Sin título)").strip()
         course = get_course(component, mappings)
+        if course and course != "N/A":
+            discovered_courses.add(course)
         uid = str(component.get("UID") or "").strip() or f"no-uid::{summary}::{end_utc.isoformat()}"
         event_url = get_url(component)
 
@@ -619,6 +623,20 @@ def main():
     # Persist baseline marker by always saving when state file missing or baseline not done
     if changed or not SENT_FILE.exists() or not baseline_done:
         save_state(reminders, known_events)
+
+    try:
+        COURSES_FILE.parent.mkdir(parents=True, exist_ok=True)
+        old = []
+        if COURSES_FILE.exists():
+            old_data = json.loads(COURSES_FILE.read_text(encoding="utf-8"))
+            if isinstance(old_data, list):
+                old = [str(x).strip() for x in old_data if str(x).strip()]
+        merged = sorted(set(old) | discovered_courses)
+        if merged != old:
+            COURSES_FILE.write_text(json.dumps(merged, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            LOG.info("Cursos detectados actualizados: %s", len(merged))
+    except Exception as e:
+        LOG.warning("No se pudo actualizar courses.json: %s", e)
 
     LOG.info(
         "Resumen: eventos=%s, próximos=%s, avisos_enviados=%s, baseline=%s",

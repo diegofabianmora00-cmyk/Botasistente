@@ -106,10 +106,14 @@
     <section id="tab-materias" class="tab-panel">
       <div class="card">
         <h2>Materias (nombres fáciles)</h2>
-        <p class="muted">Cambia cómo se ven las materias en los mensajes. Ejemplo: <code>ING-003</code> → <code>ingles7-9</code>.</p>
+        <p class="muted">El sistema detecta tus materias del calendario. Solo elige la materia y escribe el apodo/nombre que quieres ver en Telegram.</p>
+        <div class="row">
+          <button id="btnRefreshCourses" class="btn">Actualizar lista de materias</button>
+          <span id="coursesStatus" class="status"></span>
+        </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Código/texto que aparece en Moodle</th><th>Nombre que quieres ver</th><th></th></tr></thead>
+            <thead><tr><th>Materia detectada</th><th>Apodo / nombre que quieres ver</th><th></th></tr></thead>
             <tbody id="mappingsBody"></tbody>
           </table>
         </div>
@@ -120,31 +124,68 @@
         <h2>Ajustes de avisos</h2>
         <div class="grid">
           <label>Zona horaria
-            <input id="timezone" type="text" placeholder="America/Santo_Domingo">
-          </label>
-          <label>Cuándo avisar antes de vencer
-            <input id="reminderWindows" type="text" placeholder="24h,3h">
-            <small>Opciones: 24h,12h,6h,3h,1h,30m (separadas por coma)</small>
-          </label>
-          <label>Horario silencioso (no enviar avisos)
-            <input id="quietHours" type="text" placeholder="23:00-07:00">
-            <small>Formato HH:MM-HH:MM. Déjalo vacío si no quieres.</small>
+            <select id="timezone">
+              <option value="America/Santo_Domingo">República Dominicana (America/Santo_Domingo)</option>
+              <option value="America/New_York">Nueva York (America/New_York)</option>
+              <option value="America/Bogota">Bogotá (America/Bogota)</option>
+              <option value="America/Mexico_City">México (America/Mexico_City)</option>
+              <option value="America/Lima">Lima (America/Lima)</option>
+              <option value="America/Santiago">Santiago (America/Santiago)</option>
+              <option value="America/Buenos_Aires">Buenos Aires (America/Buenos_Aires)</option>
+              <option value="UTC">UTC</option>
+            </select>
           </label>
           <label>Días para guardar historial
             <input id="stateKeepDays" type="number" min="1" max="365" value="45">
           </label>
         </div>
+
+        <div class="subsection">
+          <h3>Cuándo avisar antes de vencer</h3>
+          <div class="checks" id="reminderChecks">
+            <label><input type="checkbox" value="24h" checked> 24 horas antes</label>
+            <label><input type="checkbox" value="12h"> 12 horas antes</label>
+            <label><input type="checkbox" value="6h"> 6 horas antes</label>
+            <label><input type="checkbox" value="3h" checked> 3 horas antes</label>
+            <label><input type="checkbox" value="1h"> 1 hora antes</label>
+            <label><input type="checkbox" value="30m"> 30 minutos antes</label>
+          </div>
+        </div>
+
+        <div class="subsection">
+          <h3>Horario silencioso (opcional)</h3>
+          <div class="row">
+            <label class="inline-check"><input id="quietEnabled" type="checkbox"> No enviar avisos entre</label>
+            <input id="quietStart" type="time" value="23:00">
+            <span>y</span>
+            <input id="quietEnd" type="time" value="07:00">
+          </div>
+        </div>
+
         <div class="checks">
           <label><input id="notifyNew" type="checkbox" checked> Avisarme cuando suban una tarea nueva</label>
           <label><input id="notifyDueChanges" type="checkbox" checked> Avisarme cuando cambien la fecha de entrega</label>
         </div>
-        <div class="grid">
-          <label>Ignorar materias (contiene, coma separadas)
-            <input id="ignoreCourses" type="text" placeholder="tutoría">
-          </label>
-          <label>Ignorar palabras en el título
-            <input id="ignoreKeywords" type="text" placeholder="foro, opcional">
-          </label>
+
+        <div class="subsection">
+          <h3>Ignorar materias (opcional)</h3>
+          <p class="muted">Selecciona materias que no quieres que generen avisos.</p>
+          <div id="ignoreCoursesChecks" class="checks"></div>
+        </div>
+
+        <div class="subsection">
+          <h3>Ignorar por palabras en el título (opcional)</h3>
+          <p class="muted">Marca palabras comunes o agrega las tuyas.</p>
+          <div id="ignoreKeywordChecks" class="checks">
+            <label><input type="checkbox" value="foro"> foro</label>
+            <label><input type="checkbox" value="opcional"> opcional</label>
+            <label><input type="checkbox" value="borrador"> borrador</label>
+          </div>
+          <div class="row">
+            <input id="customIgnoreKeyword" type="text" placeholder="Otra palabra a ignorar">
+            <button id="addIgnoreKeyword" class="btn">Agregar palabra</button>
+          </div>
+          <div id="customIgnoreList" class="chip-list"></div>
         </div>
       </div>
 
