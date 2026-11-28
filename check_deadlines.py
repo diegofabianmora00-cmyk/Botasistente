@@ -404,9 +404,10 @@ def main():
     if quiet:
         LOG.info("En horario silencioso (%s); no se enviarán mensajes", local_now.strftime("%H:%M %Z"))
 
-    reminders, known_events = purge_state(reminders, known_events, now)
+    pruned_reminders, pruned_events = purge_state(reminders, known_events, now)
+    changed = len(pruned_reminders) != len(reminders) or len(pruned_events) != len(known_events)
+    reminders, known_events = pruned_reminders, pruned_events
 
-    changed = False
     events_seen = upcoming = sent_count = 0
 
     for component in cal.walk():
