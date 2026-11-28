@@ -12,7 +12,9 @@
     "135798@aulavirtual.itla.edu.do|2026-11-24T03:55:00+00:00|manana",
     "135853@aulavirtual.itla.edu.do|2026-11-26T19:00:00+00:00|hoy",
     "135853@aulavirtual.itla.edu.do|2026-11-26T19:00:00+00:00|manana",
+    "136114@aulavirtual.itla.edu.do|2026-11-29T03:59:00+00:00|hoy",
     "136114@aulavirtual.itla.edu.do|2026-11-29T03:59:00+00:00|manana",
+    "136115@aulavirtual.itla.edu.do|2026-11-29T03:59:00+00:00|hoy",
     "136115@aulavirtual.itla.edu.do|2026-11-29T03:59:00+00:00|manana",
     "136248@aulavirtual.itla.edu.do|2026-11-19T20:32:00+00:00|hoy",
     "136249@aulavirtual.itla.edu.do|2026-11-19T22:03:00+00:00|hoy",
@@ -43,23 +45,28 @@
     },
     "136114@aulavirtual.itla.edu.do": {
       "start": "2026-11-29T03:59:00+00:00",
-      "due": "2026-11-29T03:59:00+00:00"
+      "due": "2026-11-29T03:59:00+00:00",
+      "summary": "Se cierra Practica Lectura de Reloj Comparador en centésimas de mm - SDE-1-V"
     },
     "136115@aulavirtual.itla.edu.do": {
       "start": "2026-11-29T03:59:00+00:00",
-      "due": "2026-11-29T03:59:00+00:00"
+      "due": "2026-11-29T03:59:00+00:00",
+      "summary": "Se cierra Practica Lectura Reloj Comparador en milésimas de pulgadas - SDE-1-V"
     },
     "135850@aulavirtual.itla.edu.do": {
       "start": "2026-12-03T19:00:00+00:00",
-      "due": "2026-12-03T19:00:00+00:00"
+      "due": "2026-12-03T19:00:00+00:00",
+      "summary": "Lab VII (Todo el contenido) - SDE-2-P (Fecha de entrega)"
     },
     "135840@aulavirtual.itla.edu.do": {
       "start": "2026-12-10T18:19:00+00:00",
-      "due": "2026-12-10T18:19:00+00:00"
+      "due": "2026-12-10T18:19:00+00:00",
+      "summary": "Pre-proyecto final / Fundamento Teórico - SDE-2-P (Fecha de entrega)"
     },
     "135838@aulavirtual.itla.edu.do": {
       "start": "2026-12-10T20:00:00+00:00",
-      "due": "2026-12-10T20:00:00+00:00"
+      "due": "2026-12-10T20:00:00+00:00",
+      "summary": "Proyecto final - SDE-2-P (Fecha de entrega)"
     },
     "136320@aulavirtual.itla.edu.do": {
       "start": "2026-11-21T00:42:00+00:00",
@@ -71,11 +78,13 @@
     },
     "99718@aulavirtual.itla.edu.do": {
       "start": "2026-12-03T03:53:00+00:00",
-      "due": "2026-12-03T03:53:00+00:00"
+      "due": "2026-12-03T03:53:00+00:00",
+      "summary": "Se cierra Cuestionario Bloques Patrón"
     },
     "99696@aulavirtual.itla.edu.do": {
       "start": "2026-12-03T03:59:00+00:00",
-      "due": "2026-12-03T03:59:00+00:00"
+      "due": "2026-12-03T03:59:00+00:00",
+      "summary": "Vencimiento de Práctica conversión Angulos y Calculo de bloques patrón"
     },
     "133927@aulavirtual.itla.edu.do": {
       "start": "2026-11-26T02:05:00+00:00",
@@ -87,11 +96,13 @@
     },
     "136729@aulavirtual.itla.edu.do": {
       "start": "2026-12-03T13:27:00+00:00",
-      "due": "2026-12-03T13:27:00+00:00"
+      "due": "2026-12-03T13:27:00+00:00",
+      "summary": "Se cierra Tarea #6"
     },
     "99695@aulavirtual.itla.edu.do": {
       "start": "2026-12-04T04:00:00+00:00",
-      "due": "2026-12-04T04:00:00+00:00"
+      "due": "2026-12-04T04:00:00+00:00",
+      "summary": "Vencimiento de Prueba tus conocimientos con este Juego"
     }
   }
 }
