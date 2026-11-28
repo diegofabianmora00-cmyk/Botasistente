@@ -28,9 +28,9 @@ Sistema gratuito para avisar por Telegram cuando vencen tareas del aula virtual 
 - Entra a “Revisar vencimientos del aula” > **Run workflow** (rama `main`).
 
 ### 5) Activar interfaz web
-- Repo > **Settings** > **Pages**.
-- Source: **Deploy from a branch**. Branch: `main`, carpeta `/docs`. Guarda.
-- Abre la URL de Pages que GitHub te muestre.
+- **Opción A (GitHub Pages, requiere repo público en GitHub Free):** Repo > **Settings** > **General** > cambia visibilidad a **Public** si estás en plan Free. Luego **Settings** > **Pages** > Source: **Deploy from a branch**, Branch `main`, carpeta `/docs` > Save. Abre la URL que muestre (ej. `https://TU_USUARIO.github.io/TU_REPO/`).
+  - Los secretos (`ICS_URL`, `TELEGRAM_TOKEN`, `CHAT_ID`) siguen seguros en GitHub Secrets aunque el repo sea público. No se suben al código.
+- **Opción B (repo privado, sin Pages):** descarga el repo (Code > Download ZIP) o usa tus archivos locales y abre `docs/index.html` en tu navegador. Usa “Importar config.json” para cargar tu config actual, edita y descarga el nuevo `config.json`; luego súbelo a `docs/config.json` en GitHub.
 
 ### 6) Configurar materias y ajustes
 - En la web, edita el mapeo de materias (ej. `ING-003 -> ingles7-9`) y ajustes.
