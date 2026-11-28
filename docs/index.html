@@ -54,15 +54,15 @@
         </label>
       </div>
       <label class="check"><input type="checkbox" id="showTg"> Mostrar datos de Telegram</label>
-      <details class="help"><summary>¿Cómo obtengo esto?</summary>
+      <details class="help"><summary>¿Cómo obtengo esto fácil?</summary>
         <p>1) En Telegram, habla con <b>@BotFather</b>, envía <code>/newbot</code> y copia el token.<br>
         2) Abre tu bot, pulsa <b>Iniciar</b> y envíale “hola”.<br>
-        3) Escribe el nombre de usuario de tu bot aquí abajo y pulsa “Abrir para ver mi Chat ID”.</p>
+        3) Pega el token arriba y pulsa <b>“Detectar Chat ID”</b>.</p>
         <div class="row mt">
-          <input id="botUsername" type="text" placeholder="Nombre del bot (ej: miaviso_bot)">
-          <a id="btnOpenChatId" class="btn" href="#" target="_blank" rel="noopener">Abrir para ver mi Chat ID</a>
+          <button id="btnDetectChatId" class="btn" type="button">Detectar Chat ID</button>
+          <a id="btnOpenChatId" class="btn ghost" href="#" target="_blank" rel="noopener">Ver mi Chat ID</a>
         </div>
-        <p class="muted small">Busca el número <code>"chat":{"id": ...}</code> en la página que se abre y cópialo en “Tu Chat ID”.</p>
+        <p class="muted small">Si no se detecta solo, usa “Ver mi Chat ID” y copia el número <code>chat.id</code>.</p>
       </details>
 
       <div class="row mt">

@@ -208,12 +208,25 @@ async function ensureReady(){
   if(!hasToken()) throw new Error("Conecta tu llave de GitHub primero.");
 }
 
+async function ensurePagesAndActions(){
+  try{ await ghFetch(`/repos/${REPO.owner}/${REPO.repo}/actions/workflows/check_deadlines.yml/enable`,{method:"PUT"}); }catch{}
+  try{
+    await ghFetch(`/repos/${REPO.owner}/${REPO.repo}/pages`,{method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({source:{branch:"main",path:"/docs"}})});
+  }catch(e){
+    try{ await ghFetch(`/repos/${REPO.owner}/${REPO.repo}/pages`,{method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({source:{branch:"main",path:"/docs"}})}); }catch{}
+  }
+}
+
 async function connectGitHub(){
   const token=$("ghToken").value.trim();
   if(!token) return setStatus("ghStatus","Pega tu llave de GitHub.","error");
   if(!REPO.owner) return setStatus("ghStatus","Abre esta página desde tu GitHub Pages para conectarla.","error");
   localStorage.setItem(TOKEN_KEY, token);
-  try{ const u=await ghFetch("/user"); await ghFetch(`/repos/${REPO.owner}/${REPO.repo}`); setStatus("ghStatus",`Conectado como ${u.login}.`,"ok"); $("ghToken").value=""; updateGhUI(); }
+  try{
+    const u=await ghFetch("/user"); await ghFetch(`/repos/${REPO.owner}/${REPO.repo}`);
+    setStatus("ghStatus",`Conectado como ${u.login}.`,"ok"); $("ghToken").value=""; updateGhUI();
+    await ensurePagesAndActions();
+  }
   catch(e){ localStorage.removeItem(TOKEN_KEY); updateGhUI(); setStatus("ghStatus",`No se pudo conectar: ${e.message}`,"error"); }
 }
 function disconnectGitHub(){ localStorage.removeItem(TOKEN_KEY); updateGhUI(); setStatus("ghStatus","Desconectado.","info"); }
@@ -228,7 +241,7 @@ async function saveSecretsAndActivate(){
     await upsertSecret("ICS_URL", ics);
     await upsertSecret("TELEGRAM_TOKEN", tg);
     await upsertSecret("CHAT_ID", chat);
-    try{ await ghFetch(`/repos/${REPO.owner}/${REPO.repo}/actions/workflows/check_deadlines.yml/enable`,{method:"PUT"}); }catch{}
+    await ensurePagesAndActions();
     try{ await saveConfig(true); }catch{}
     setStatus("setupStatus","✅ Guardado y activado. Pulsa “Probar ahora” y revisa tu Telegram.", "ok");
   }catch(e){ setStatus("setupStatus", e.message, "error"); }
@@ -283,6 +296,32 @@ function updateChatIdLink(){
   if(username) $("botUsername").dataset.username = username;
 }
 
+function updateChatIdLink(){
+  const token = $("tgToken").value.trim();
+  const btn = $("btnOpenChatId");
+  if(!btn) return;
+  btn.href = token ? `https://api.telegram.org/bot${encodeURIComponent(token)}/getUpdates` : "#";
+}
+
+async function detectChatId(){
+  try{
+    await ensureReady();
+    const token = $("tgToken").value.trim();
+    if(!token) return setStatus("setupStatus","Pega primero el token del bot.","error");
+    setStatus("setupStatus","Buscando tu Chat ID... envía 'hola' a tu bot si aún no lo hiciste.","info");
+    await upsertSecret("TELEGRAM_TOKEN", token);
+    try{
+      const r = await fetch(`https://api.telegram.org/bot${token}/getUpdates`);
+      const data = await r.json();
+      const msgs = (data.result||[]).map(x=>x.message||x.edited_message||x.channel_post||x.callback_query?.message).filter(Boolean);
+      const last = msgs[msgs.length-1];
+      const id = last?.chat?.id;
+      if(id){ $("chatId").value = String(id); setStatus("setupStatus","✅ Chat ID detectado. Pulsa Guardar y activar avisos.","ok"); return; }
+    }catch{}
+    setStatus("setupStatus","No pude detectarlo automáticamente. Pulsa 'Ver mi Chat ID', busca chat.id y cópialo.", "error");
+  }catch(e){ setStatus("setupStatus", e.message, "error"); }
+}
+
 function bindUI(){
   $("btnConnect").onclick=connectGitHub;
   $("btnDisconnect").onclick=disconnectGitHub;
@@ -294,12 +333,8 @@ function bindUI(){
   $("showIcs").onchange=e=>$("icsUrl").type=e.target.checked?"text":"password";
   $("showTg").onchange=e=>{ const t=e.target.checked?"text":"password"; $("tgToken").type=t; $("chatId").type=t; };
   $("tgToken").addEventListener("input", updateChatIdLink);
-  $("botUsername").addEventListener("input", updateChatIdLink);
-  $("btnOpenChatId").onclick=(e)=>{
-    const token=$("tgToken").value.trim();
-    if(!token){ e.preventDefault(); setStatus("setupStatus","Pega primero el token del bot para abrir el enlace de Chat ID.","error"); return; }
-    updateChatIdLink();
-  };
+  if($("btnDetectChatId")) $("btnDetectChatId").onclick = detectChatId;
+  if($("btnOpenChatId")) $("btnOpenChatId").onclick = (e)=>{ const token=$("tgToken").value.trim(); if(!token){ e.preventDefault(); setStatus("setupStatus","Pega primero el token del bot.","error"); } updateChatIdLink(); };
   $("addIgnoreKeyword").onclick=()=>{ const v=$("customIgnoreKeyword").value.trim().toLowerCase(); if(!v) return; const ex=new Set(getIgnoreKeywords()); if(!ex.has(v)){ const current=[...document.querySelectorAll('#customIgnoreList .chip')].map(c=>c.dataset.value); renderCustomIgnoreKeywords([...current, v]); queueAutoSave(); refreshPreview(); } $("customIgnoreKeyword").value=""; };
   $("downloadBtn").onclick=()=>{ const a=document.createElement("a"); const blob=new Blob([$("jsonPreview").value],{type:"application/json"}); a.href=URL.createObjectURL(blob); a.download="config.json"; a.click(); URL.revokeObjectURL(a.href); };
   $("copyBtn").onclick=async()=>{ try{ await navigator.clipboard.writeText($("jsonPreview").value); setStatus("configStatus","JSON copiado.","ok"); }catch{ setStatus("configStatus","No se pudo copiar.","error"); } };
@@ -313,6 +348,6 @@ async function init(){
   updateChatIdLink();
   await loadConfigFromRepo();
   await loadDetectedCourses();
-  if(hasToken() && REPO.owner){ try{ const u=await ghFetch("/user"); setStatus("ghStatus",`Conectado como ${u.login}.`,"ok"); }catch{ localStorage.removeItem(TOKEN_KEY); updateGhUI(); } }
+  if(hasToken() && REPO.owner){ try{ const u=await ghFetch("/user"); setStatus("ghStatus",`Conectado como ${u.login}.`,"ok"); await ensurePagesAndActions(); }catch{ localStorage.removeItem(TOKEN_KEY); updateGhUI(); } }
 }
 init();
