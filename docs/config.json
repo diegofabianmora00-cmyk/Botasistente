@@ -1,0 +1,13 @@
+﻿{
+  "timezone": "America/Santo_Domingo",
+  "reminder_windows": "24h,3h",
+  "quiet_hours": "",
+  "notify_new_tasks": true,
+  "notify_due_changes": true,
+  "ignore_courses": [],
+  "ignore_keywords": [],
+  "course_mappings": {
+    "ING-003": "ingles7-9"
+  },
+  "state_keep_days": 45
+}

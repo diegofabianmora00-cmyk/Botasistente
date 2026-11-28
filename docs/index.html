@@ -1,0 +1,94 @@
+﻿<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Configuración - Avisos Aula Telegram</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>Configuración del sistema de avisos</h1>
+      <p class="muted">Configura nombres de materias y ajustes. No pongas aquí secretos (ICS_URL, TELEGRAM_TOKEN, CHAT_ID): esos van en GitHub Secrets.</p>
+    </header>
+
+    <section class="card">
+      <h2>1) Cargar configuración</h2>
+      <div class="row">
+        <button id="loadDefault" class="btn">Cargar config.json de esta carpeta</button>
+        <label class="btn file-label">Importar config.json<input type="file" id="importFile" accept="application/json" hidden></label>
+      </div>
+      <p id="loadStatus" class="status"></p>
+    </section>
+
+    <section class="card">
+      <h2>2) Materias</h2>
+      <p class="muted">Mapea el código/texto que viene de Moodle al nombre que quieres ver en Telegram. Ej: <code>ING-003</code> → <code>ingles7-9</code>.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Código/texto en Moodle</th><th>Nombre a mostrar</th><th></th></tr></thead>
+          <tbody id="mappingsBody"></tbody>
+        </table>
+      </div>
+      <button id="addMapping" class="btn">+ Agregar materia</button>
+    </section>
+
+    <section class="card">
+      <h2>3) Ajustes de avisos</h2>
+      <div class="grid">
+        <label>Zona horaria
+          <input id="timezone" type="text" placeholder="America/Santo_Domingo">
+        </label>
+        <label>Ventanas de aviso (coma separadas)
+          <input id="reminderWindows" type="text" placeholder="24h,3h">
+          <small>Valores: 24h,12h,6h,3h,1h,30m</small>
+        </label>
+        <label>Horario silencioso (HH:MM-HH:MM)
+          <input id="quietHours" type="text" placeholder="23:00-07:00">
+        </label>
+        <label>Días para conservar estado
+          <input id="stateKeepDays" type="number" min="1" max="365" value="45">
+        </label>
+      </div>
+      <div class="checks">
+        <label><input id="notifyNew" type="checkbox" checked> Avisar tareas nuevas</label>
+        <label><input id="notifyDueChanges" type="checkbox" checked> Avisar cambios de fecha</label>
+      </div>
+      <div class="grid">
+        <label>Ignorar materias (contiene, coma separadas)
+          <input id="ignoreCourses" type="text" placeholder="tutoría, laboratorio">
+        </label>
+        <label>Ignorar palabras en título (coma separadas)
+          <input id="ignoreKeywords" type="text" placeholder="foro, opcional">
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>4) Guardar / exportar</h2>
+      <p class="muted">Descarga el <code>config.json</code> y súbelo al repositorio (reemplazando el existente). Luego el workflow usará esa configuración.</p>
+      <div class="row">
+        <button id="downloadBtn" class="btn primary">Descargar config.json</button>
+        <button id="copyBtn" class="btn">Copiar JSON</button>
+      </div>
+      <p id="saveStatus" class="status"></p>
+      <label>Vista previa JSON
+        <textarea id="jsonPreview" rows="14" spellcheck="false"></textarea>
+      </label>
+    </section>
+
+    <section class="card">
+      <h2>Para tu amigo (sin programar)</h2>
+      <ol>
+        <li>En GitHub, usa el repo como <b>Template</b> y crea su repo <b>privado</b>.</li>
+        <li>Agrega 3 Secrets en <b>Settings &gt; Secrets and variables &gt; Actions</b>: <code>ICS_URL</code>, <code>TELEGRAM_TOKEN</code>, <code>CHAT_ID</code>.</li>
+        <li>Habilita <b>Actions</b> y ejecuta “Run workflow” una vez.</li>
+        <li>Habilita <b>GitHub Pages</b> (Source: Deploy from branch, Branch: <code>main</code>, carpeta <code>/docs</code>).</li>
+        <li>Abre esta página, configura materias, descarga <code>config.json</code> y súbelo al repo (Add file &gt; Upload files).</li>
+      </ol>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+﻿:root { --bg:#0b1020; --card:#151b2e; --text:#e8ecf3; --muted:#a8b3c7; --accent:#4ea1ff; --border:#26304a; }
+*{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(180deg,#0b1020,#0f1630);color:var(--text)}
+.container{max-width:980px;margin:0 auto;padding:24px 16px 48px}
+h1{margin:0 0 8px;font-size:1.8rem} h2{margin:0 0 12px;font-size:1.2rem}
+.muted{color:var(--muted)} .status{min-height:1.2em;color:var(--muted);margin-top:8px}
+.card{background:rgba(21,27,46,.95);border:1px solid var(--border);border-radius:12px;padding:18px;margin:16px 0;box-shadow:0 6px 20px rgba(0,0,0,.15)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+label{display:flex;flex-direction:column;gap:6px;font-size:.95rem}
+input[type=text],input[type=number],textarea{width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:#0d1426;color:var(--text)}
+textarea{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9rem}
+small{color:var(--muted)}
+.btn{background:#1c2742;color:var(--text);border:1px solid var(--border);padding:10px 14px;border-radius:8px;cursor:pointer;font:inherit}
+.btn:hover{border-color:#3a4d74}.btn.primary{background:var(--accent);color:#08111f;border-color:var(--accent);font-weight:600}
+.file-label{display:inline-flex;align-items:center}
+.table-wrap{overflow:auto;margin-bottom:10px}
+table{width:100%;border-collapse:collapse} th,td{padding:8px;border-bottom:1px solid var(--border);text-align:left}
+td input{width:100%}
+.icon-btn{background:#2a3557;border:1px solid var(--border);color:#fff;border-radius:6px;padding:6px 10px;cursor:pointer}
+.checks{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0}
+.checks label{flex-direction:row;align-items:center;gap:8px}
+code{background:#0d1426;padding:2px 6px;border-radius:4px}
+@media (max-width:640px){.container{padding:16px 12px} h1{font-size:1.45rem}}

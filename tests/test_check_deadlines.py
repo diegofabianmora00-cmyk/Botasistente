@@ -30,24 +30,32 @@ class TestCheckDeadlines(unittest.TestCase):
             "a": {"due": "2026-12-01T00:00:00+00:00"},
             "b": {"due": "2026-09-01T00:00:00+00:00"},
         }
-        with mock.patch.dict(os.environ, {"STATE_KEEP_DAYS": "45"}, clear=False):
-            r, e = cd.purge_state(reminders, events, now)
+        r, e = cd.purge_state(reminders, events, now, 45)
         self.assertIn("uid1|2026-12-10T00:00:00+00:00|hoy", r)
         self.assertNotIn("uid2|2026-10-01T00:00:00+00:00|hoy", r)
         self.assertIn("a", e)
         self.assertNotIn("b", e)
 
     def test_should_ignore(self):
-        with mock.patch.dict(os.environ, {"IGNORE_COURSES": "ingles", "IGNORE_KEYWORDS": "foro"}, clear=False):
-            self.assertTrue(cd.should_ignore_event("Algo", "ingles7-9"))
-            self.assertTrue(cd.should_ignore_event("Foro de prueba", "Matemática"))
-            self.assertFalse(cd.should_ignore_event("Tarea", "Matemática"))
+        self.assertTrue(cd.should_ignore_event("Algo", "ingles7-9", ["ingles"], []))
+        self.assertTrue(cd.should_ignore_event("Foro de prueba", "Matemática", [], ["foro"]))
+        self.assertFalse(cd.should_ignore_event("Tarea", "Matemática", [], ["foro"]))
 
     def test_in_quiet_hours(self):
-        with mock.patch.dict(os.environ, {"QUIET_HOURS": "23:00-07:00"}, clear=False):
-            self.assertTrue(cd.in_quiet_hours(datetime(2026,1,1,23,30,tzinfo=timezone.utc)))
-            self.assertTrue(cd.in_quiet_hours(datetime(2026,1,1,6,59,tzinfo=timezone.utc)))
-            self.assertFalse(cd.in_quiet_hours(datetime(2026,1,1,12,0,tzinfo=timezone.utc)))
+        self.assertTrue(cd.in_quiet_hours(datetime(2026,1,1,23,30,tzinfo=timezone.utc), "23:00-07:00"))
+        self.assertTrue(cd.in_quiet_hours(datetime(2026,1,1,6,59,tzinfo=timezone.utc), "23:00-07:00"))
+        self.assertFalse(cd.in_quiet_hours(datetime(2026,1,1,12,0,tzinfo=timezone.utc), "23:00-07:00"))
+
+    def test_parse_bool_and_list(self):
+        self.assertTrue(cd.parse_bool("true"))
+        self.assertFalse(cd.parse_bool("false"))
+        self.assertEqual(cd.parse_list("a, b,,c"), ["a","b","c"])
+        self.assertEqual(cd.parse_list(["x"," y "]), ["x","y"])
+
+    def test_load_config_fallback(self):
+        with mock.patch.dict(os.environ, {"CONFIG_FILE": "no-existe.json"}, clear=False):
+            cfg = cd.load_config()
+        self.assertIsInstance(cfg, dict)
 
 
 if __name__ == "__main__":

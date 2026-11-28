@@ -1,4 +1,9 @@
-﻿import json, os, re, sys, time, logging
+﻿import json
+import logging
+import os
+import re
+import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -6,8 +11,21 @@ from zoneinfo import ZoneInfo
 import requests
 from icalendar import Calendar
 
+BASE_DIR = Path(__file__).resolve().parent
+DEFAULT_CONFIG_PATHS = ["config.json", "docs/config.json"]
 SENT_FILE = Path(os.getenv("STATE_FILE", "sent.json"))
 LOG = logging.getLogger("aula-notifier")
+DEFAULTS = {
+    "timezone": "America/Santo_Domingo",
+    "reminder_windows": "24h,3h",
+    "quiet_hours": "",
+    "notify_new_tasks": True,
+    "notify_due_changes": True,
+    "ignore_courses": [],
+    "ignore_keywords": [],
+    "course_mappings": {"ING-003": "ingles7-9"},
+    "state_keep_days": 45,
+}
 
 
 def setup_logging():
@@ -18,35 +36,61 @@ def setup_logging():
     )
 
 
-def env(name, default=None, required=False):
-    value = os.getenv(name)
-    if value is None or value == "":
-        if required:
-            LOG.error("Falta la variable de entorno: %s", name)
-            sys.exit(1)
+def load_config():
+    candidates = []
+    env_path = os.getenv("CONFIG_FILE")
+    if env_path:
+        candidates.append(env_path)
+    candidates.extend(DEFAULT_CONFIG_PATHS)
+    for p in candidates:
+        path = Path(p)
+        if not path.is_absolute():
+            path = BASE_DIR / path
+        if path.exists():
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    LOG.info("Config cargada: %s", path)
+                    return data
+                LOG.warning("Config inválida (no es objeto): %s", path)
+            except Exception as e:
+                LOG.warning("No se pudo leer config %s: %s", path, e)
+    LOG.info("Usando configuración por defecto")
+    return {}
+
+
+def cfg(config, key, env_name=None, default=None):
+    if env_name:
+        env_val = os.getenv(env_name)
+        if env_val is not None and env_val != "":
+            return env_val
+    if key in config and config[key] is not None:
+        return config[key]
+    if default is not None:
         return default
-    return value
+    return DEFAULTS.get(key)
 
 
 def parse_bool(val, default=False):
     if val is None:
         return default
-    return str(val).strip().lower() in {"1", "true", "yes", "y", "on"}
+    if isinstance(val, bool):
+        return val
+    return str(val).strip().lower() in {"1", "true", "yes", "y", "on", "si", "sí"}
 
 
-def load_json_env(name, default):
-    raw = os.getenv(name)
-    if not raw:
-        return default
-    try:
-        return json.loads(raw)
-    except Exception as e:
-        LOG.warning("No se pudo parsear %s como JSON: %s", name, e)
-        return default
+def parse_list(val):
+    if val is None:
+        return []
+    if isinstance(val, list):
+        return [str(x).strip() for x in val if str(x).strip()]
+    if isinstance(val, str):
+        return [s.strip() for s in val.split(",") if s.strip()]
+    return []
 
 
-def get_tz():
-    name = env("TIMEZONE", "America/Santo_Domingo")
+def get_tz(config):
+    name = str(cfg(config, "timezone", "TIMEZONE", DEFAULTS["timezone"]))
     try:
         return ZoneInfo(name)
     except Exception:
@@ -54,19 +98,28 @@ def get_tz():
         return timezone.utc
 
 
-def get_course_mappings():
-    base = {"ING-003": "ingles7-9"}
-    extra = load_json_env("COURSE_MAPPINGS", {})
-    if isinstance(extra, dict):
-        for k, v in extra.items():
+def get_course_mappings(config):
+    mappings = dict(DEFAULTS["course_mappings"])
+    cfg_map = config.get("course_mappings", {})
+    if isinstance(cfg_map, dict):
+        for k, v in cfg_map.items():
             if k and v:
-                base[str(k)] = str(v)
-    return base
+                mappings[str(k).strip()] = str(v).strip()
+    raw = os.getenv("COURSE_MAPPINGS")
+    if raw:
+        try:
+            extra = json.loads(raw)
+            if isinstance(extra, dict):
+                for k, v in extra.items():
+                    if k and v:
+                        mappings[str(k).strip()] = str(v).strip()
+        except Exception as e:
+            LOG.warning("No se pudo parsear COURSE_MAPPINGS: %s", e)
+    return mappings
 
 
-def get_reminder_windows():
-    # configurable: REMINDER_WINDOWS="24h,3h,1h" or JSON {"24h":[1410,1470]}
-    raw = env("REMINDER_WINDOWS", "24h,3h")
+def get_reminder_windows(config):
+    raw = cfg(config, "reminder_windows", "REMINDER_WINDOWS", DEFAULTS["reminder_windows"])
     presets = {
         "24h": (23 * 60, 24 * 60 + 30),
         "12h": (11 * 60 + 30, 12 * 60 + 30),
@@ -75,8 +128,20 @@ def get_reminder_windows():
         "1h": (45, 75),
         "30m": (20, 40),
     }
+    if isinstance(raw, dict):
+        windows = {}
+        for k, v in raw.items():
+            if isinstance(v, (list, tuple)) and len(v) == 2:
+                try:
+                    windows[str(k)] = (int(v[0]), int(v[1]))
+                except Exception:
+                    pass
+        return windows or {"24h": presets["24h"], "3h": presets["3h"]}
+    if isinstance(raw, list):
+        raw = ",".join(str(x) for x in raw)
+    s = str(raw)
     try:
-        parsed = json.loads(raw)
+        parsed = json.loads(s)
         if isinstance(parsed, dict):
             windows = {}
             for k, v in parsed.items():
@@ -86,7 +151,7 @@ def get_reminder_windows():
     except Exception:
         pass
     windows = {}
-    for part in raw.split(","):
+    for part in s.split(","):
         p = part.strip().lower()
         if p in presets:
             windows[p] = presets[p]
@@ -110,7 +175,11 @@ def load_state():
             if not isinstance(events, dict):
                 events = {}
             notify_new = "events" in data
-            return {"reminders": set(str(x) for x in reminders), "events": events, "notify_new": notify_new}
+            return {
+                "reminders": set(str(x) for x in reminders),
+                "events": events,
+                "notify_new": notify_new,
+            }
     except Exception as e:
         LOG.warning("No se pudo leer estado %s: %s", SENT_FILE, e)
     return {"reminders": set(), "events": {}, "notify_new": False}
@@ -118,16 +187,17 @@ def load_state():
 
 def save_state(reminders, events):
     state = {"reminders": sorted(reminders), "events": events}
-    SENT_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    SENT_FILE.write_text(
+        json.dumps(state, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
 
 
-def purge_state(reminders, events, now):
-    keep_days = int(env("STATE_KEEP_DAYS", "45"))
-    cutoff = now - timedelta(days=keep_days)
+def purge_state(reminders, events, now, keep_days):
+    cutoff = now - timedelta(days=max(1, int(keep_days)))
     new_reminders = set()
     for key in reminders:
-        # key format: uid|due_iso|label
-        parts = key.rsplit("|", 2)
+        parts = str(key).rsplit("|", 2)
         if len(parts) == 3:
             try:
                 due = datetime.fromisoformat(parts[1])
@@ -138,7 +208,6 @@ def purge_state(reminders, events, now):
                     continue
             except Exception:
                 pass
-        # keep unknown format to be safe
         new_reminders.add(key)
     new_events = {}
     for uid, fp in events.items():
@@ -152,7 +221,6 @@ def purge_state(reminders, events, now):
             if due >= cutoff:
                 new_events[uid] = fp
         except Exception:
-            # keep if unparseable
             new_events[uid] = fp
     return new_reminders, new_events
 
@@ -313,7 +381,7 @@ def post_with_retry(url, payload, timeout=30, attempts=3):
             resp = requests.post(url, json=payload, timeout=timeout)
             if resp.status_code == 429:
                 retry_after = int(resp.headers.get("Retry-After", "5"))
-                time.sleep(min(retry_after, 30))
+                time.sleep(min(max(retry_after, 1), 30))
                 continue
             resp.raise_for_status()
             return resp
@@ -326,15 +394,16 @@ def post_with_retry(url, payload, timeout=30, attempts=3):
 
 def send_telegram(token, chat_id, text):
     url = f"https://api.telegram.org/bot{token}/sendMessage"
-    resp = post_with_retry(url, {"chat_id": chat_id, "text": text, "disable_web_page_preview": True})
+    resp = post_with_retry(
+        url,
+        {"chat_id": chat_id, "text": text, "disable_web_page_preview": True},
+    )
     data = resp.json()
     if not data.get("ok"):
         raise RuntimeError(f"Telegram API error: {data}")
 
 
 def fetch_ics(url):
-    resp = post_with_retry.__wrapped__(url) if False else None
-    # simple retry for GET
     last = None
     for i in range(3):
         try:
@@ -348,8 +417,8 @@ def fetch_ics(url):
     raise last
 
 
-def in_quiet_hours(local_now):
-    raw = env("QUIET_HOURS", "")  # format HH:MM-HH:MM
+def in_quiet_hours(local_now, quiet_hours):
+    raw = str(quiet_hours or "").strip()
     if not raw or "-" not in raw:
         return False
     try:
@@ -363,32 +432,41 @@ def in_quiet_hours(local_now):
             return start <= cur < end
         return cur >= start or cur < end
     except Exception:
+        LOG.warning("QUIET_HOURS inválido: %s", raw)
         return False
 
 
-def should_ignore_event(summary, course):
-    ignore_courses = [s.strip().lower() for s in env("IGNORE_COURSES", "").split(",") if s.strip()]
-    ignore_keywords = [s.strip().lower() for s in env("IGNORE_KEYWORDS", "").split(",") if s.strip()]
+def should_ignore_event(summary, course, ignore_courses, ignore_keywords):
     c = (course or "").lower()
     s = (summary or "").lower()
-    if any(x in c for x in ignore_courses):
+    if any(x.lower() in c for x in ignore_courses):
         return True
-    if any(x in s for x in ignore_keywords):
+    if any(x.lower() in s for x in ignore_keywords):
         return True
     return False
 
 
 def main():
     setup_logging()
-    ics_url = env("ICS_URL", required=True)
-    token = env("TELEGRAM_TOKEN", required=True)
-    chat_id = env("CHAT_ID", required=True)
+    config = load_config()
 
-    tz = get_tz()
-    mappings = get_course_mappings()
-    windows = get_reminder_windows()
-    notify_new = parse_bool(env("NOTIFY_NEW_TASKS", "true"), True)
-    notify_updates = parse_bool(env("NOTIFY_DUE_CHANGES", "true"), True)
+    ics_url = os.getenv("ICS_URL")
+    token = os.getenv("TELEGRAM_TOKEN")
+    chat_id = os.getenv("CHAT_ID")
+    if not ics_url or not token or not chat_id:
+        missing = [k for k, v in {"ICS_URL": ics_url, "TELEGRAM_TOKEN": token, "CHAT_ID": chat_id}.items() if not v]
+        LOG.error("Faltan variables de entorno: %s", ", ".join(missing))
+        return 1
+
+    tz = get_tz(config)
+    mappings = get_course_mappings(config)
+    windows = get_reminder_windows(config)
+    notify_new = parse_bool(cfg(config, "notify_new_tasks", "NOTIFY_NEW_TASKS", True), True)
+    notify_updates = parse_bool(cfg(config, "notify_due_changes", "NOTIFY_DUE_CHANGES", True), True)
+    quiet_hours = str(cfg(config, "quiet_hours", "QUIET_HOURS", ""))
+    ignore_courses = parse_list(cfg(config, "ignore_courses", "IGNORE_COURSES", []))
+    ignore_keywords = parse_list(cfg(config, "ignore_keywords", "IGNORE_KEYWORDS", []))
+    keep_days = int(cfg(config, "state_keep_days", "STATE_KEEP_DAYS", DEFAULTS["state_keep_days"]))
 
     content = fetch_ics(ics_url)
     cal = Calendar.from_ical(content)
@@ -400,11 +478,11 @@ def main():
 
     now = datetime.now(timezone.utc)
     local_now = now.astimezone(tz)
-    quiet = in_quiet_hours(local_now)
+    quiet = in_quiet_hours(local_now, quiet_hours)
     if quiet:
-        LOG.info("En horario silencioso (%s); no se enviarán mensajes", local_now.strftime("%H:%M %Z"))
+        LOG.info("En horario silencioso (%s)", local_now.strftime("%H:%M %Z"))
 
-    pruned_reminders, pruned_events = purge_state(reminders, known_events, now)
+    pruned_reminders, pruned_events = purge_state(reminders, known_events, now, keep_days)
     changed = len(pruned_reminders) != len(reminders) or len(pruned_events) != len(known_events)
     reminders, known_events = pruned_reminders, pruned_events
 
@@ -415,10 +493,9 @@ def main():
             continue
         events_seen += 1
 
-        end_utc, end_local, end_kind, due_field = get_end_info(component)
+        end_utc, end_local, end_kind, _ = get_end_info(component)
         if not end_utc or end_utc <= now:
             continue
-        # ignore non-deadline-ish DTSTART-only if it looks like plain calendar event? keep simple: only skip if no DUE/DTEND and DTSTART far? No, risky. Keep.
 
         upcoming += 1
         summary = str(component.get("SUMMARY") or "(Sin título)").strip()
@@ -426,7 +503,7 @@ def main():
         uid = str(component.get("UID") or "").strip() or f"no-uid::{summary}::{end_utc.isoformat()}"
         event_url = get_url(component)
 
-        if should_ignore_event(summary, course):
+        if should_ignore_event(summary, course, ignore_courses, ignore_keywords):
             LOG.info("Omitido por filtro: %s", summary)
             continue
 
@@ -437,13 +514,14 @@ def main():
             start_utc = end_utc
 
         start_text = fmt_dt(start_local, start_kind)
-        end_text = fmt_dt(end_local.astimezone(tz) if end_local.tzinfo else end_local.replace(tzinfo=tz), end_kind)
+        local_end = end_local.astimezone(tz) if end_local.tzinfo else end_local.replace(tzinfo=tz)
+        end_text = fmt_dt(local_end, end_kind)
         completed = is_completed(component)
 
         prev = known_events.get(uid)
         current_fp = {"start": start_utc.isoformat(), "due": end_utc.isoformat(), "summary": summary}
         is_new = prev is None
-        due_changed = (prev is not None and prev.get("due") != current_fp["due"])
+        due_changed = prev is not None and prev.get("due") != current_fp["due"]
 
         if is_new and baseline_done and notify_new and not completed and not quiet:
             msg = f"ℹ️ Tarea nueva en {course}: {summary}\nTienes del {start_text} hasta el {end_text} para entregarla."
@@ -476,11 +554,9 @@ def main():
             continue
 
         minutes_left = (end_utc - now).total_seconds() / 60.0
-        local_end = end_local.astimezone(tz) if end_local.tzinfo else end_local.replace(tzinfo=tz)
         today = local_now.date()
         due_day = local_end.date()
 
-        # due-soon windows
         for label, (low, high) in windows.items():
             if not (low <= minutes_left <= high):
                 continue
@@ -490,7 +566,10 @@ def main():
             if quiet:
                 LOG.info("Silencioso, omitiendo %s para %s", label, summary)
                 continue
-            human = {"24h": "24 horas", "12h": "12 horas", "6h": "6 horas", "3h": "3 horas", "1h": "1 hora", "30m": "30 minutos"}.get(label, label)
+            human = {
+                "24h": "24 horas", "12h": "12 horas", "6h": "6 horas",
+                "3h": "3 horas", "1h": "1 hora", "30m": "30 minutos",
+            }.get(label, label)
             msg = f"⏰ Vence en ~{human}\nTarea: {summary}\nMateria: {course}\nEntrega: {end_text}"
             if event_url:
                 msg += f"\n{event_url}"
@@ -503,7 +582,6 @@ def main():
             except Exception as e:
                 LOG.error("Error enviando aviso %s '%s': %s", label, summary, e)
 
-        # day-based reminders
         day_label = None
         if due_day == today:
             day_label = "hoy"
@@ -512,6 +590,7 @@ def main():
         elif due_day == today + timedelta(days=1):
             day_label = "manana"
             day_msg = f"⏰ Recordatorio\nTarea: {summary}\nMateria: {course}\nEsta tarea: {summary}, vence mañana ({end_text})."
+
         if day_label:
             key = f"{uid}|{end_utc.isoformat()}|{day_label}"
             if key not in reminders:
@@ -533,12 +612,18 @@ def main():
             LOG.info("Sin aviso de vencimiento: '%s' vence en %s día(s) (%s)", summary, days_left, end_text)
 
     if not baseline_done:
-        changed = True
-        LOG.info("Baseline inicial guardado; no se enviaron avisos masivos de tareas nuevas")
+        # mark baseline done by saving events; prevent mass "new task" notifications
+        # notify_new flag in state indicates baseline already saved
+        pass
 
-    if changed or not SENT_FILE.exists():
+    # Persist baseline marker by always saving when state file missing or baseline not done
+    if changed or not SENT_FILE.exists() or not baseline_done:
         save_state(reminders, known_events)
-    LOG.info("Resumen: eventos=%s, próximos=%s, avisos_enviados=%s, baseline=%s", events_seen, upcoming, sent_count, baseline_done)
+
+    LOG.info(
+        "Resumen: eventos=%s, próximos=%s, avisos_enviados=%s, baseline=%s",
+        events_seen, upcoming, sent_count, baseline_done,
+    )
     return 0
 
 

@@ -1,45 +1,87 @@
 ﻿# Avisos de tareas del aula por Telegram (Moodle)
 
-Descarga un calendario `.ics` (Moodle) y envía avisos por Telegram mediante GitHub Actions:
-- **Vencimientos por ventana:** configurable (por defecto `24h,3h`) antes de la entrega.
-- **Vencimientos por día:** recordatorio si vence **hoy** o **mañana** (hora en formato 12 h AM/PM).
-- **Cambios discretos:** avisa cuando se detecta una **tarea nueva** o un **cambio de fecha de entrega** (tras baseline inicial).
-- **Dedupe + estado:** guarda recordatorios y tareas conocidas en `sent.json` para no repetir avisos.
-- **Robustez:** reintentos con backoff para ICS/Telegram, purga automática del estado, horario silencioso, filtros y logs.
+Sistema gratuito para avisar por Telegram cuando vencen tareas del aula virtual (Moodle) y cuando hay tareas nuevas/cambios de fecha. Pensado para usarse en **tu propio repo privado** de GitHub, sin servidores ni costo.
 
-## Requisitos
-- Repositorio **privado** en GitHub.
-- Secretos en `Settings > Secrets and variables > Actions`:
-  - `ICS_URL`: URL del calendario iCal de Moodle (no compartir en chat/código).
-  - `TELEGRAM_TOKEN`: token del bot de Telegram.
-  - `CHAT_ID`: ID del chat donde enviar avisos.
+## Qué hace
+- Lee tu calendario `.ics` de Moodle.
+- Envía avisos por Telegram: ventanas antes del vencimiento (default `24h,3h`), vence **hoy** o **mañana** (12 h AM/PM), y avisos discretos de tarea nueva/cambio de fecha.
+- Evita duplicados con `sent.json`.
+- Interfaz web (`docs/`) para configurar nombres de materias y ajustes sin tocar código.
 
-## Configuración (opcional, env vars / secrets)
-- `TIMEZONE` (default `America/Santo_Domingo`): zona para “hoy/mañana” y horario silencioso.
-- `REMINDER_WINDOWS` (default `24h,3h`): ventanas, ej. `24h,12h,3h,1h,30m`.
-- `QUIET_HOURS` (ej. `23:00-07:00`): no envía mensajes en ese rango local.
-- `NOTIFY_NEW_TASKS` (`true`/`false`, default `true`).
-- `NOTIFY_DUE_CHANGES` (`true`/`false`, default `true`).
-- `IGNORE_COURSES` (coma-separado, contiene) y `IGNORE_KEYWORDS` (coma-separado, en título).
-- `COURSE_MAPPINGS` (JSON, ej. `{"ING-003":"ingles7-9"}`).
-- `STATE_KEEP_DAYS` (default `45`): purga de estado antiguo.
-- `LOG_LEVEL` (`INFO`/`DEBUG`).
+## Guía rápida (para ti o para un amigo, sin programar)
+
+### 1) Crear tu copia
+- En GitHub, abre este repo y usa **Use this template** > **Create a new repository**.
+- Ponlo **Private**.
+
+### 2) Crear bot y obtener datos (no compartirlos)
+- **ICS_URL (Moodle):** Moodle > Calendario > Exportar/Administrar suscripción > URL calendario (todos los eventos). Guárdalo como secreto.
+- **TELEGRAM_TOKEN:** en Telegram habla con `@BotFather` > `/newbot` > guarda el token.
+- **CHAT_ID:** envía un mensaje a tu bot, abre `https://api.telegram.org/botTU_TOKEN/getUpdates` y copia `chat.id`.
+
+### 3) Guardar secretos en GitHub
+- Repo > **Settings** > **Secrets and variables** > **Actions** > **New repository secret**.
+- Crea: `ICS_URL`, `TELEGRAM_TOKEN`, `CHAT_ID`.
+
+### 4) Activar automatización
+- Repo > **Actions** > habilita workflows si GitHub lo pide.
+- Entra a “Revisar vencimientos del aula” > **Run workflow** (rama `main`).
+
+### 5) Activar interfaz web
+- Repo > **Settings** > **Pages**.
+- Source: **Deploy from a branch**. Branch: `main`, carpeta `/docs`. Guarda.
+- Abre la URL de Pages que GitHub te muestre.
+
+### 6) Configurar materias y ajustes
+- En la web, edita el mapeo de materias (ej. `ING-003 -> ingles7-9`) y ajustes.
+- Clic en **Descargar config.json**.
+- Sube el archivo al repo (reemplazando `config.json` en la raíz). El workflow lo leerá en la próxima ejecución.
+
+## Configuración (`config.json`)
+Se puede editar desde la web o a mano. Env vars tienen prioridad sobre `config.json`.
+
+```json
+{
+  "timezone": "America/Santo_Domingo",
+  "reminder_windows": "24h,3h",
+  "quiet_hours": "23:00-07:00",
+  "notify_new_tasks": true,
+  "notify_due_changes": true,
+  "ignore_courses": [],
+  "ignore_keywords": [],
+  "course_mappings": { "ING-003": "ingles7-9" },
+  "state_keep_days": 45
+}
+```
+
+- `reminder_windows`: `24h,12h,6h,3h,1h,30m` o combinación por coma.
+- `quiet_hours`: formato `HH:MM-HH:MM` (vacío para desactivar).
+- `ignore_courses` / `ignore_keywords`: filtra por texto contenido.
+- `COURSE_MAPPINGS` también puede venir como env var JSON (compatibilidad).
+
+## Variables/secretos
+- **Secretos (GitHub Secrets):** `ICS_URL`, `TELEGRAM_TOKEN`, `CHAT_ID`.
+- **Opcional (env/config):** `TIMEZONE`, `REMINDER_WINDOWS`, `QUIET_HOURS`, `NOTIFY_NEW_TASKS`, `NOTIFY_DUE_CHANGES`, `IGNORE_COURSES`, `IGNORE_KEYWORDS`, `COURSE_MAPPINGS`, `STATE_KEEP_DAYS`, `LOG_LEVEL`, `STATE_FILE`, `CONFIG_FILE`.
+
+## Ejecución y límites
+- Cron: `*/5 * * * *` (UTC). GitHub Actions puede **retrasar u omitir** ejecuciones; no es tiempo real.
+- Manual: Actions > Run workflow. También soporta `repository_dispatch` tipo `refresh`.
+- “Entregado/completado” solo se omite si el `.ics` lo expone.
+- Primera ejecución: crea baseline y no envía avisos masivos de tareas nuevas.
 
 ## Archivos
-- `check_deadlines.py`: lógica principal.
-- `requirements.txt`: dependencias (`icalendar`, `requests`).
-- `sent.json`: estado (reminders + eventos conocidos).
-- `.github/workflows/check_deadlines.yml`: ejecución programada/manual.
-- `.github/workflows/keepalive.yml`: evita pausa por inactividad.
+- `check_deadlines.py` - lógica principal.
+- `config.json` - configuración no sensible (editable por web).
+- `sent.json` - estado/dedupe.
+- `docs/` - interfaz web para GitHub Pages.
+- `.github/workflows/check_deadlines.yml` - ejecución programada/manual.
+- `.github/workflows/keepalive.yml` - evita pausa por inactividad.
+- `tests/test_check_deadlines.py` - pruebas básicas.
 
-## Ejecución
-- Automática: cron `*/5 * * * *` (UTC). **Nota:** GitHub Actions no garantiza puntualidad exacta; puede retrasar/omitir ejecuciones.
-- Manual: **Actions** > workflow > **Run workflow**.
-- `repository_dispatch` tipo `refresh` soportado.
-
-## Notas
-- Los secretos se leen solo de variables de entorno; no se escriben en el código.
-- El workflow hace commit de `sent.json` cuando hay cambios.
-- “Entregado/completado” solo se omite si el `.ics` lo indica; si Moodle no lo expone, no es detectable automáticamente.
-- La primera ejecución crea baseline y no envía avisos masivos de “tarea nueva”.
-- Para avisos casi en tiempo real confiables, se necesita un proceso siempre activo (no cron de GitHub Actions).
+## Desarrollo local (opcional)
+```powershell
+pip install -r requirements.txt
+$env:ICS_URL="..."; $env:TELEGRAM_TOKEN="..."; $env:CHAT_ID="..."
+python check_deadlines.py
+python -m unittest discover -s tests -p "test_*.py"
+```
