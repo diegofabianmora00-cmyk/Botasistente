@@ -535,7 +535,8 @@ def main():
         changed = True
         LOG.info("Baseline inicial guardado; no se enviaron avisos masivos de tareas nuevas")
 
-    save_state(reminders, known_events)
+    if changed or not SENT_FILE.exists():
+        save_state(reminders, known_events)
     LOG.info("Resumen: eventos=%s, próximos=%s, avisos_enviados=%s, baseline=%s", events_seen, upcoming, sent_count, baseline_done)
     return 0
 
