@@ -171,7 +171,8 @@ async function saveFileToRepo(path, content, message) {
   const sha = await getFileSha(path);
   const body = { message, content: toBase64Utf8(content), branch: "main" };
   if (sha) body.sha = sha;
-  return ghFetch(`/repos/${REPO.owner}/${REPO.repo}/contents/${encodeURIComponent(path)}`, {
+  const safePath = path.split("/").map(encodeURIComponent).join("/");
+  return ghFetch(`/repos/${REPO.owner}/${REPO.repo}/contents/${safePath}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body)
