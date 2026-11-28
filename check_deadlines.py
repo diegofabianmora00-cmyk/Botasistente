@@ -1,22 +1,96 @@
-﻿import json
-import os
-import re
-import sys
+﻿import json, os, re, sys, time, logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import requests
 from icalendar import Calendar
 
-SENT_FILE = Path("sent.json")
+SENT_FILE = Path(os.getenv("STATE_FILE", "sent.json"))
+LOG = logging.getLogger("aula-notifier")
 
 
-def env(name: str) -> str:
+def setup_logging():
+    level = os.getenv("LOG_LEVEL", "INFO").upper()
+    logging.basicConfig(
+        level=getattr(logging, level, logging.INFO),
+        format="%(asctime)s %(levelname)s %(message)s",
+    )
+
+
+def env(name, default=None, required=False):
     value = os.getenv(name)
-    if not value:
-        print(f"Falta la variable de entorno: {name}", file=sys.stderr)
-        sys.exit(1)
+    if value is None or value == "":
+        if required:
+            LOG.error("Falta la variable de entorno: %s", name)
+            sys.exit(1)
+        return default
     return value
+
+
+def parse_bool(val, default=False):
+    if val is None:
+        return default
+    return str(val).strip().lower() in {"1", "true", "yes", "y", "on"}
+
+
+def load_json_env(name, default):
+    raw = os.getenv(name)
+    if not raw:
+        return default
+    try:
+        return json.loads(raw)
+    except Exception as e:
+        LOG.warning("No se pudo parsear %s como JSON: %s", name, e)
+        return default
+
+
+def get_tz():
+    name = env("TIMEZONE", "America/Santo_Domingo")
+    try:
+        return ZoneInfo(name)
+    except Exception:
+        LOG.warning("Zona horaria inválida '%s', usando UTC", name)
+        return timezone.utc
+
+
+def get_course_mappings():
+    base = {"ING-003": "ingles7-9"}
+    extra = load_json_env("COURSE_MAPPINGS", {})
+    if isinstance(extra, dict):
+        for k, v in extra.items():
+            if k and v:
+                base[str(k)] = str(v)
+    return base
+
+
+def get_reminder_windows():
+    # configurable: REMINDER_WINDOWS="24h,3h,1h" or JSON {"24h":[1410,1470]}
+    raw = env("REMINDER_WINDOWS", "24h,3h")
+    presets = {
+        "24h": (23 * 60, 24 * 60 + 30),
+        "12h": (11 * 60 + 30, 12 * 60 + 30),
+        "6h": (5 * 60 + 30, 6 * 60 + 30),
+        "3h": (2 * 60 + 30, 3 * 60 + 30),
+        "1h": (45, 75),
+        "30m": (20, 40),
+    }
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            windows = {}
+            for k, v in parsed.items():
+                if isinstance(v, (list, tuple)) and len(v) == 2:
+                    windows[str(k)] = (int(v[0]), int(v[1]))
+            return windows or {"24h": presets["24h"], "3h": presets["3h"]}
+    except Exception:
+        pass
+    windows = {}
+    for part in raw.split(","):
+        p = part.strip().lower()
+        if p in presets:
+            windows[p] = presets[p]
+    return windows or {"24h": presets["24h"], "3h": presets["3h"]}
 
 
 def load_state():
@@ -25,8 +99,7 @@ def load_state():
     try:
         data = json.loads(SENT_FILE.read_text(encoding="utf-8"))
         if isinstance(data, list):
-            # formato antiguo: conservar recordatorios y sembrar eventos sin avisar
-            return {"reminders": set(data), "events": {}, "notify_new": False}
+            return {"reminders": set(str(x) for x in data), "events": {}, "notify_new": False}
         if isinstance(data, dict):
             reminders = data.get("reminders", [])
             if isinstance(reminders, dict):
@@ -37,21 +110,51 @@ def load_state():
             if not isinstance(events, dict):
                 events = {}
             notify_new = "events" in data
-            return {"reminders": set(reminders), "events": events, "notify_new": notify_new}
-    except Exception:
-        pass
+            return {"reminders": set(str(x) for x in reminders), "events": events, "notify_new": notify_new}
+    except Exception as e:
+        LOG.warning("No se pudo leer estado %s: %s", SENT_FILE, e)
     return {"reminders": set(), "events": {}, "notify_new": False}
 
 
-def save_state(reminders: set[str], events: dict) -> None:
-    state = {
-        "reminders": sorted(reminders),
-        "events": events,
-    }
-    SENT_FILE.write_text(
-        json.dumps(state, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+def save_state(reminders, events):
+    state = {"reminders": sorted(reminders), "events": events}
+    SENT_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def purge_state(reminders, events, now):
+    keep_days = int(env("STATE_KEEP_DAYS", "45"))
+    cutoff = now - timedelta(days=keep_days)
+    new_reminders = set()
+    for key in reminders:
+        # key format: uid|due_iso|label
+        parts = key.rsplit("|", 2)
+        if len(parts) == 3:
+            try:
+                due = datetime.fromisoformat(parts[1])
+                if due.tzinfo is None:
+                    due = due.replace(tzinfo=timezone.utc)
+                if due >= cutoff:
+                    new_reminders.add(key)
+                    continue
+            except Exception:
+                pass
+        # keep unknown format to be safe
+        new_reminders.add(key)
+    new_events = {}
+    for uid, fp in events.items():
+        if not isinstance(fp, dict):
+            continue
+        due_s = fp.get("due")
+        try:
+            due = datetime.fromisoformat(due_s)
+            if due.tzinfo is None:
+                due = due.replace(tzinfo=timezone.utc)
+            if due >= cutoff:
+                new_events[uid] = fp
+        except Exception:
+            # keep if unparseable
+            new_events[uid] = fp
+    return new_reminders, new_events
 
 
 def to_datetime(value):
@@ -61,7 +164,6 @@ def to_datetime(value):
     if isinstance(dt, datetime):
         local = dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
         return local.astimezone(timezone.utc), local
-    # date (all-day)
     if hasattr(dt, "year") and hasattr(dt, "month") and hasattr(dt, "day"):
         try:
             utc = datetime(dt.year, dt.month, dt.day, 23, 59, 59, tzinfo=timezone.utc)
@@ -72,22 +174,22 @@ def to_datetime(value):
     return None, None
 
 
-def fmt_12h(dt: datetime) -> str:
+def fmt_12h(dt):
     h = dt.hour % 12 or 12
     ampm = "AM" if dt.hour < 12 else "PM"
     return f"{h}:{dt.minute:02d} {ampm}"
 
 
-def fmt_dt(local, kind: str) -> str:
+def fmt_dt(local, kind):
     if kind == "date":
         return f"{local.day:02d}/{local.month:02d}/{local.year} (todo el día)"
-    return f"{local.day:02d}/{local.month:02d}/{local.year} {fmt_12h(local)}"
+    tzname = local.tzname() or ""
+    suffix = f" {tzname}" if tzname else ""
+    return f"{local.day:02d}/{local.month:02d}/{local.year} {fmt_12h(local)}{suffix}"
 
 
 def get_start_info(component):
-    val = component.get("DTSTART")
-    if not val:
-        val = component.get("DTSTAMP")
+    val = component.get("DTSTART") or component.get("DTSTAMP")
     if not val:
         return None, None, "date"
     utc, local = to_datetime(val)
@@ -108,17 +210,14 @@ def get_end_info(component):
             continue
         raw = val.dt if hasattr(val, "dt") else val
         kind = "datetime" if isinstance(raw, datetime) else "date"
-        return utc, local, kind
-    return None, None, "date"
+        return utc, local, kind, field
+    return None, None, "date", None
 
 
-def normalize_course(text: str) -> str:
+def normalize_course(text, mappings):
     t = " ".join(str(text).split()).strip()
     if not t:
         return "N/A"
-    mappings = {
-        "ING-003": "ingles7-9",
-    }
     for code, name in mappings.items():
         if re.search(rf"\b{re.escape(code)}\b", t, re.IGNORECASE):
             return name
@@ -138,7 +237,7 @@ def normalize_course(text: str) -> str:
     return t
 
 
-def get_course(component) -> str:
+def get_course(component, mappings):
     raw = None
     cats = component.get("CATEGORIES")
     if cats:
@@ -167,10 +266,21 @@ def get_course(component) -> str:
             raw = str(loc).strip()
     if not raw:
         return "N/A"
-    return normalize_course(raw)
+    return normalize_course(raw, mappings)
 
 
-def is_completed(component) -> bool:
+def get_url(component):
+    url = component.get("URL")
+    if url:
+        u = str(url).strip()
+        if u.startswith("http://") or u.startswith("https://"):
+            return u
+    desc = str(component.get("DESCRIPTION") or "")
+    m = re.search(r"https?://[^\s\"'<>]+", desc)
+    return m.group(0).rstrip(".,;)") if m else None
+
+
+def is_completed(component):
     status = str(component.get("STATUS") or "").strip().upper()
     if status in {"CANCELLED", "COMPLETED"}:
         return True
@@ -189,65 +299,135 @@ def is_completed(component) -> bool:
     if re.search(r"\b(deber[ií]a|should be)\b", text):
         return False
     patterns = [
-        r"\by[ao] entregad[oa]\b",
-        r"\bentregado\b",
-        r"\bentregada\b",
-        r"\bsubmitted\b",
-        r"\bcompleted\b",
-        r"\bcompletado\b",
-        r"\bcompletada\b",
-        r"\bfinalizado\b",
-        r"\bfinalizada\b",
+        r"\by[ao] entregad[oa]\b", r"\bentregado\b", r"\bentregada\b",
+        r"\bsubmitted\b", r"\bcompleted\b", r"\bcompletado\b",
+        r"\bcompletada\b", r"\bfinalizado\b", r"\bfinalizada\b",
     ]
     return any(re.search(p, text) for p in patterns)
 
 
-def send_telegram(token: str, chat_id: str, text: str) -> None:
+def post_with_retry(url, payload, timeout=30, attempts=3):
+    last = None
+    for i in range(attempts):
+        try:
+            resp = requests.post(url, json=payload, timeout=timeout)
+            if resp.status_code == 429:
+                retry_after = int(resp.headers.get("Retry-After", "5"))
+                time.sleep(min(retry_after, 30))
+                continue
+            resp.raise_for_status()
+            return resp
+        except Exception as e:
+            last = e
+            if i < attempts - 1:
+                time.sleep(2 * (i + 1))
+    raise last
+
+
+def send_telegram(token, chat_id, text):
     url = f"https://api.telegram.org/bot{token}/sendMessage"
-    resp = requests.post(
-        url,
-        json={"chat_id": chat_id, "text": text},
-        timeout=30,
-    )
-    resp.raise_for_status()
+    resp = post_with_retry(url, {"chat_id": chat_id, "text": text, "disable_web_page_preview": True})
     data = resp.json()
     if not data.get("ok"):
         raise RuntimeError(f"Telegram API error: {data}")
 
 
-def main() -> int:
-    ics_url = env("ICS_URL")
-    token = env("TELEGRAM_TOKEN")
-    chat_id = env("CHAT_ID")
+def fetch_ics(url):
+    resp = post_with_retry.__wrapped__(url) if False else None
+    # simple retry for GET
+    last = None
+    for i in range(3):
+        try:
+            resp = requests.get(url, timeout=30, headers={"User-Agent": "aula-notifier/1.0"})
+            resp.raise_for_status()
+            return resp.content
+        except Exception as e:
+            last = e
+            if i < 2:
+                time.sleep(2 * (i + 1))
+    raise last
 
-    resp = requests.get(ics_url, timeout=30)
-    resp.raise_for_status()
-    cal = Calendar.from_ical(resp.content)
+
+def in_quiet_hours(local_now):
+    raw = env("QUIET_HOURS", "")  # format HH:MM-HH:MM
+    if not raw or "-" not in raw:
+        return False
+    try:
+        a, b = raw.split("-", 1)
+        sh, sm = [int(x) for x in a.strip().split(":")]
+        eh, em = [int(x) for x in b.strip().split(":")]
+        start = sh * 60 + sm
+        end = eh * 60 + em
+        cur = local_now.hour * 60 + local_now.minute
+        if start <= end:
+            return start <= cur < end
+        return cur >= start or cur < end
+    except Exception:
+        return False
+
+
+def should_ignore_event(summary, course):
+    ignore_courses = [s.strip().lower() for s in env("IGNORE_COURSES", "").split(",") if s.strip()]
+    ignore_keywords = [s.strip().lower() for s in env("IGNORE_KEYWORDS", "").split(",") if s.strip()]
+    c = (course or "").lower()
+    s = (summary or "").lower()
+    if any(x in c for x in ignore_courses):
+        return True
+    if any(x in s for x in ignore_keywords):
+        return True
+    return False
+
+
+def main():
+    setup_logging()
+    ics_url = env("ICS_URL", required=True)
+    token = env("TELEGRAM_TOKEN", required=True)
+    chat_id = env("CHAT_ID", required=True)
+
+    tz = get_tz()
+    mappings = get_course_mappings()
+    windows = get_reminder_windows()
+    notify_new = parse_bool(env("NOTIFY_NEW_TASKS", "true"), True)
+    notify_updates = parse_bool(env("NOTIFY_DUE_CHANGES", "true"), True)
+
+    content = fetch_ics(ics_url)
+    cal = Calendar.from_ical(content)
 
     state = load_state()
     reminders = state["reminders"]
     known_events = state["events"]
-    notify_new = state["notify_new"]
+    baseline_done = state["notify_new"]
 
     now = datetime.now(timezone.utc)
+    local_now = now.astimezone(tz)
+    quiet = in_quiet_hours(local_now)
+    if quiet:
+        LOG.info("En horario silencioso (%s); no se enviarán mensajes", local_now.strftime("%H:%M %Z"))
+
+    reminders, known_events = purge_state(reminders, known_events, now)
+
     changed = False
-    events_seen = 0
-    upcoming = 0
-    sent_count = 0
+    events_seen = upcoming = sent_count = 0
 
     for component in cal.walk():
         if component.name != "VEVENT":
             continue
         events_seen += 1
 
-        end_utc, end_local, end_kind = get_end_info(component)
+        end_utc, end_local, end_kind, due_field = get_end_info(component)
         if not end_utc or end_utc <= now:
             continue
+        # ignore non-deadline-ish DTSTART-only if it looks like plain calendar event? keep simple: only skip if no DUE/DTEND and DTSTART far? No, risky. Keep.
 
         upcoming += 1
         summary = str(component.get("SUMMARY") or "(Sin título)").strip()
-        course = get_course(component)
+        course = get_course(component, mappings)
         uid = str(component.get("UID") or "").strip() or f"no-uid::{summary}::{end_utc.isoformat()}"
+        event_url = get_url(component)
+
+        if should_ignore_event(summary, course):
+            LOG.info("Omitido por filtro: %s", summary)
+            continue
 
         start_utc, start_local, start_kind = get_start_info(component)
         if not start_local:
@@ -256,90 +436,115 @@ def main() -> int:
             start_utc = end_utc
 
         start_text = fmt_dt(start_local, start_kind)
-        end_text = fmt_dt(end_local, end_kind)
-
+        end_text = fmt_dt(end_local.astimezone(tz) if end_local.tzinfo else end_local.replace(tzinfo=tz), end_kind)
         completed = is_completed(component)
 
-        # Avisos discretos: tarea nueva o cambio de fecha de entrega
         prev = known_events.get(uid)
-        current_fp = {"start": start_utc.isoformat(), "due": end_utc.isoformat()}
-        if prev is None:
-            if notify_new and not completed:
-                msg = f"ℹ️ Tarea nueva en {course}: {summary}. Tienes del {start_text} hasta el {end_text} para entregarla."
-                try:
-                    send_telegram(token, chat_id, msg)
-                    print(f"Aviso nueva tarea: {summary}")
-                    sent_count += 1
-                except Exception as e:
-                    print(f"Error enviando aviso de nueva tarea '{summary}': {e}", file=sys.stderr)
-        else:
-            prev_due = prev.get("due")
-            if prev_due != current_fp["due"]:
-                if notify_new and not completed:
-                    msg = f"ℹ️ Fecha actualizada en {course}: {summary}. Ahora tienes del {start_text} hasta el {end_text} para entregarla."
-                    try:
-                        send_telegram(token, chat_id, msg)
-                        print(f"Aviso cambio de fecha: {summary}")
-                        sent_count += 1
-                    except Exception as e:
-                        print(f"Error enviando aviso de cambio '{summary}': {e}", file=sys.stderr)
+        current_fp = {"start": start_utc.isoformat(), "due": end_utc.isoformat(), "summary": summary}
+        is_new = prev is None
+        due_changed = (prev is not None and prev.get("due") != current_fp["due"])
+
+        if is_new and baseline_done and notify_new and not completed and not quiet:
+            msg = f"ℹ️ Tarea nueva en {course}: {summary}\nTienes del {start_text} hasta el {end_text} para entregarla."
+            if event_url:
+                msg += f"\n{event_url}"
+            try:
+                send_telegram(token, chat_id, msg)
+                LOG.info("Aviso nueva tarea: %s", summary)
+                sent_count += 1
+            except Exception as e:
+                LOG.error("Error enviando aviso nueva tarea '%s': %s", summary, e)
+
+        if due_changed and baseline_done and notify_updates and not completed and not quiet:
+            msg = f"ℹ️ Fecha actualizada en {course}: {summary}\nAhora tienes del {start_text} hasta el {end_text} para entregarla."
+            if event_url:
+                msg += f"\n{event_url}"
+            try:
+                send_telegram(token, chat_id, msg)
+                LOG.info("Aviso cambio de fecha: %s", summary)
+                sent_count += 1
+            except Exception as e:
+                LOG.error("Error enviando aviso cambio '%s': %s", summary, e)
+
         if known_events.get(uid) != current_fp:
             known_events[uid] = current_fp
             changed = True
 
-        # Avisos de vencimiento (hoy/mañana)
         if completed:
-            print(f"Omitido (entregado/completado): '{summary}'")
+            LOG.info("Omitido (entregado/completado): %s", summary)
             continue
 
-        tz = end_local.tzinfo or timezone.utc
-        now_local = now.astimezone(tz)
-        today = now_local.date()
-        due_day = end_local.date()
+        minutes_left = (end_utc - now).total_seconds() / 60.0
+        local_end = end_local.astimezone(tz) if end_local.tzinfo else end_local.replace(tzinfo=tz)
+        today = local_now.date()
+        due_day = local_end.date()
 
+        # due-soon windows
+        for label, (low, high) in windows.items():
+            if not (low <= minutes_left <= high):
+                continue
+            key = f"{uid}|{end_utc.isoformat()}|win:{label}"
+            if key in reminders:
+                continue
+            if quiet:
+                LOG.info("Silencioso, omitiendo %s para %s", label, summary)
+                continue
+            human = {"24h": "24 horas", "12h": "12 horas", "6h": "6 horas", "3h": "3 horas", "1h": "1 hora", "30m": "30 minutos"}.get(label, label)
+            msg = f"⏰ Vence en ~{human}\nTarea: {summary}\nMateria: {course}\nEntrega: {end_text}"
+            if event_url:
+                msg += f"\n{event_url}"
+            try:
+                send_telegram(token, chat_id, msg)
+                LOG.info("Aviso %s: %s", label, summary)
+                reminders.add(key)
+                changed = True
+                sent_count += 1
+            except Exception as e:
+                LOG.error("Error enviando aviso %s '%s': %s", label, summary, e)
+
+        # day-based reminders
+        day_label = None
         if due_day == today:
-            label = "hoy"
-            hora = fmt_12h(end_local) if end_kind == "datetime" else "todo el día"
-            msg = (
-                f"⏰ Recordatorio\n"
-                f"Tarea: {summary}\n"
-                f"Materia: {course}\n"
-                f"Esta tarea vence hoy a las {hora}."
-            )
+            day_label = "hoy"
+            hora = fmt_12h(local_end) if end_kind == "datetime" else "todo el día"
+            day_msg = f"⏰ Recordatorio\nTarea: {summary}\nMateria: {course}\nEsta tarea vence hoy a las {hora}."
         elif due_day == today + timedelta(days=1):
-            label = "manana"
-            msg = (
-                f"⏰ Recordatorio\n"
-                f"Tarea: {summary}\n"
-                f"Materia: {course}\n"
-                f"Esta tarea: {summary}, vence mañana."
-            )
+            day_label = "manana"
+            day_msg = f"⏰ Recordatorio\nTarea: {summary}\nMateria: {course}\nEsta tarea: {summary}, vence mañana ({end_text})."
+        if day_label:
+            key = f"{uid}|{end_utc.isoformat()}|{day_label}"
+            if key not in reminders:
+                if not quiet:
+                    if event_url:
+                        day_msg += f"\n{event_url}"
+                    try:
+                        send_telegram(token, chat_id, day_msg)
+                        LOG.info("Aviso %s: %s", day_label, summary)
+                        reminders.add(key)
+                        changed = True
+                        sent_count += 1
+                    except Exception as e:
+                        LOG.error("Error enviando aviso %s '%s': %s", day_label, summary, e)
+            else:
+                LOG.debug("Ya enviado (%s): %s", day_label, summary)
         else:
             days_left = (due_day - today).days
-            print(f"Sin aviso de vencimiento: '{summary}' vence en {days_left} día(s) ({end_text})")
-            continue
+            LOG.info("Sin aviso de vencimiento: '%s' vence en %s día(s) (%s)", summary, days_left, end_text)
 
-        key = f"{uid}|{end_utc.isoformat()}|{label}"
-        if key in reminders:
-            print(f"Ya enviado ({label}): '{summary}'")
-            continue
-        try:
-            send_telegram(token, chat_id, msg)
-            print(f"Aviso enviado ({label}): {summary}")
-            reminders.add(key)
-            changed = True
-            sent_count += 1
-        except Exception as e:
-            print(f"Error enviando aviso para '{summary}': {e}", file=sys.stderr)
+    if not baseline_done:
+        changed = True
+        LOG.info("Baseline inicial guardado; no se enviaron avisos masivos de tareas nuevas")
 
-    # Guardar estado (migración/baseline incluido)
     save_state(reminders, known_events)
-
-    print(
-        f"Resumen: eventos={events_seen}, próximos={upcoming}, avisos_enviados={sent_count}"
-    )
+    LOG.info("Resumen: eventos=%s, próximos=%s, avisos_enviados=%s, baseline=%s", events_seen, upcoming, sent_count, baseline_done)
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        raise SystemExit(130)
+    except Exception:
+        logging.exception("Error fatal")
+        raise SystemExit(1)
