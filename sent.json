@@ -2,6 +2,7 @@
   "reminders": [
     "103860@aulavirtual.itla.edu.do|2026-11-20T03:43:00+00:00|manana",
     "103861@aulavirtual.itla.edu.do|2026-11-20T02:19:00+00:00|manana",
+    "111071@aulavirtual.itla.edu.do|2026-12-02T10:00:00+00:00|manana",
     "111086@aulavirtual.itla.edu.do|2026-11-24T03:55:00+00:00|hoy",
     "111086@aulavirtual.itla.edu.do|2026-11-24T03:55:00+00:00|manana",
     "111086@aulavirtual.itla.edu.do|2026-11-26T03:55:00+00:00|manana",
@@ -24,7 +25,9 @@
     "136320@aulavirtual.itla.edu.do|2026-11-21T00:42:00+00:00|manana",
     "136723@aulavirtual.itla.edu.do|2026-11-26T03:55:00+00:00|manana",
     "99688@aulavirtual.itla.edu.do|2026-11-25T13:53:00+00:00|hoy",
-    "99688@aulavirtual.itla.edu.do|2026-11-25T13:53:00+00:00|manana"
+    "99688@aulavirtual.itla.edu.do|2026-11-25T13:53:00+00:00|manana",
+    "99696@aulavirtual.itla.edu.do|2026-12-03T03:59:00+00:00|manana",
+    "99718@aulavirtual.itla.edu.do|2026-12-03T03:53:00+00:00|manana"
   ],
   "events": {
     "117216@aulavirtual.itla.edu.do": {
