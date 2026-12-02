@@ -11,6 +11,7 @@
     "133927@aulavirtual.itla.edu.do|2026-11-26T02:05:00+00:00|manana",
     "135798@aulavirtual.itla.edu.do|2026-11-24T03:55:00+00:00|hoy",
     "135798@aulavirtual.itla.edu.do|2026-11-24T03:55:00+00:00|manana",
+    "135850@aulavirtual.itla.edu.do|2026-12-03T19:00:00+00:00|manana",
     "135853@aulavirtual.itla.edu.do|2026-11-26T19:00:00+00:00|hoy",
     "135853@aulavirtual.itla.edu.do|2026-11-26T19:00:00+00:00|manana",
     "136114@aulavirtual.itla.edu.do|2026-11-29T03:59:00+00:00|hoy",
@@ -26,7 +27,9 @@
     "136723@aulavirtual.itla.edu.do|2026-11-26T03:55:00+00:00|manana",
     "99688@aulavirtual.itla.edu.do|2026-11-25T13:53:00+00:00|hoy",
     "99688@aulavirtual.itla.edu.do|2026-11-25T13:53:00+00:00|manana",
+    "99696@aulavirtual.itla.edu.do|2026-12-03T03:59:00+00:00|hoy",
     "99696@aulavirtual.itla.edu.do|2026-12-03T03:59:00+00:00|manana",
+    "99718@aulavirtual.itla.edu.do|2026-12-03T03:53:00+00:00|hoy",
     "99718@aulavirtual.itla.edu.do|2026-12-03T03:53:00+00:00|manana"
   ],
   "events": {
@@ -98,8 +101,8 @@
       "due": "2026-11-26T03:55:00+00:00"
     },
     "136729@aulavirtual.itla.edu.do": {
-      "start": "2026-12-03T13:27:00+00:00",
-      "due": "2026-12-03T13:27:00+00:00",
+      "start": "2026-12-07T13:27:00+00:00",
+      "due": "2026-12-07T13:27:00+00:00",
       "summary": "Se cierra Tarea #6"
     },
     "99695@aulavirtual.itla.edu.do": {
