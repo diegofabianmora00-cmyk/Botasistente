@@ -11,6 +11,7 @@
     "133927@aulavirtual.itla.edu.do|2026-11-26T02:05:00+00:00|manana",
     "135798@aulavirtual.itla.edu.do|2026-11-24T03:55:00+00:00|hoy",
     "135798@aulavirtual.itla.edu.do|2026-11-24T03:55:00+00:00|manana",
+    "135850@aulavirtual.itla.edu.do|2026-12-03T19:00:00+00:00|hoy",
     "135850@aulavirtual.itla.edu.do|2026-12-03T19:00:00+00:00|manana",
     "135853@aulavirtual.itla.edu.do|2026-11-26T19:00:00+00:00|hoy",
     "135853@aulavirtual.itla.edu.do|2026-11-26T19:00:00+00:00|manana",
@@ -27,6 +28,7 @@
     "136723@aulavirtual.itla.edu.do|2026-11-26T03:55:00+00:00|manana",
     "99688@aulavirtual.itla.edu.do|2026-11-25T13:53:00+00:00|hoy",
     "99688@aulavirtual.itla.edu.do|2026-11-25T13:53:00+00:00|manana",
+    "99695@aulavirtual.itla.edu.do|2026-12-04T04:00:00+00:00|manana",
     "99696@aulavirtual.itla.edu.do|2026-12-03T03:59:00+00:00|hoy",
     "99696@aulavirtual.itla.edu.do|2026-12-03T03:59:00+00:00|manana",
     "99718@aulavirtual.itla.edu.do|2026-12-03T03:53:00+00:00|hoy",
@@ -124,6 +126,11 @@
       "start": "2026-12-07T03:55:00+00:00",
       "due": "2026-12-07T03:55:00+00:00",
       "summary": "Cuestionario 2da. parte Módulo IV debería ser completado"
+    },
+    "137311@aulavirtual.itla.edu.do": {
+      "start": "2026-12-06T03:59:00+00:00",
+      "due": "2026-12-06T03:59:00+00:00",
+      "summary": "Práctica conversión Angulos y Calculo de bloques patrón - SDE-1-V (Fecha de entrega)"
     }
   }
 }
