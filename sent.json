@@ -4,12 +4,17 @@
     "103861@aulavirtual.itla.edu.do|2026-11-20T02:19:00+00:00|manana",
     "109111@aulavirtual.itla.edu.do|2026-12-08T10:00:00+00:00|hoy",
     "109111@aulavirtual.itla.edu.do|2026-12-08T10:00:00+00:00|manana",
+    "109576@aulavirtual.itla.edu.do|2026-12-09T16:20:00+00:00|hoy",
+    "109576@aulavirtual.itla.edu.do|2026-12-09T16:20:00+00:00|win:3h",
+    "109585@aulavirtual.itla.edu.do|2026-12-09T16:15:00+00:00|hoy",
+    "109585@aulavirtual.itla.edu.do|2026-12-09T16:15:00+00:00|win:3h",
     "111071@aulavirtual.itla.edu.do|2026-12-02T10:00:00+00:00|manana",
     "111086@aulavirtual.itla.edu.do|2026-11-24T03:55:00+00:00|hoy",
     "111086@aulavirtual.itla.edu.do|2026-11-24T03:55:00+00:00|manana",
     "111086@aulavirtual.itla.edu.do|2026-11-26T03:55:00+00:00|manana",
     "111088@aulavirtual.itla.edu.do|2026-12-07T03:55:00+00:00|hoy",
     "111088@aulavirtual.itla.edu.do|2026-12-07T03:55:00+00:00|manana",
+    "111090@aulavirtual.itla.edu.do|2026-12-10T03:55:00+00:00|hoy",
     "111090@aulavirtual.itla.edu.do|2026-12-10T03:55:00+00:00|manana",
     "117216@aulavirtual.itla.edu.do|2026-11-23T21:00:00+00:00|hoy",
     "117216@aulavirtual.itla.edu.do|2026-11-23T21:00:00+00:00|manana",
@@ -37,6 +42,7 @@
     "137311@aulavirtual.itla.edu.do|2026-12-06T03:59:00+00:00|manana",
     "137518@aulavirtual.itla.edu.do|2026-12-09T03:00:00+00:00|hoy",
     "137518@aulavirtual.itla.edu.do|2026-12-09T03:00:00+00:00|manana",
+    "137810@aulavirtual.itla.edu.do|2026-12-10T03:55:00+00:00|hoy",
     "137810@aulavirtual.itla.edu.do|2026-12-10T03:55:00+00:00|manana",
     "99688@aulavirtual.itla.edu.do|2026-11-25T13:53:00+00:00|hoy",
     "99688@aulavirtual.itla.edu.do|2026-11-25T13:53:00+00:00|manana",
@@ -188,6 +194,16 @@
       "start": "2026-12-10T03:55:00+00:00",
       "due": "2026-12-10T03:55:00+00:00",
       "summary": "Examen Final debería ser completado"
+    },
+    "109585@aulavirtual.itla.edu.do": {
+      "start": "2026-12-09T16:15:00+00:00",
+      "due": "2026-12-09T16:15:00+00:00",
+      "summary": "Se cierra Examen  Final 9 Diciembre 2026"
+    },
+    "109576@aulavirtual.itla.edu.do": {
+      "start": "2026-12-09T16:20:00+00:00",
+      "due": "2026-12-09T16:20:00+00:00",
+      "summary": "Vencimiento de Colocacion examen final."
     }
   }
 }
