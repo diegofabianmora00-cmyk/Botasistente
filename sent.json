@@ -204,6 +204,16 @@
       "start": "2026-12-09T16:20:00+00:00",
       "due": "2026-12-09T16:20:00+00:00",
       "summary": "Vencimiento de Colocacion examen final."
+    },
+    "137846@aulavirtual.itla.edu.do": {
+      "start": "2026-12-12T18:00:00+00:00",
+      "due": "2026-12-12T18:00:00+00:00",
+      "summary": "Se abre Examen Final - SDE-1-V"
+    },
+    "137847@aulavirtual.itla.edu.do": {
+      "start": "2026-12-13T00:59:00+00:00",
+      "due": "2026-12-13T00:59:00+00:00",
+      "summary": "Se cierra Examen Final - SDE-1-V"
     }
   }
 }
